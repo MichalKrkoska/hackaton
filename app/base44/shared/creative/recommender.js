@@ -1,3 +1,5 @@
+import { usableCandidates } from "./plan.js";
+
 const DAY = 86_400_000;
 
 export function scoreProduct(product, shown, now = Date.now()) {
@@ -17,4 +19,22 @@ export function rankProducts(rows, now = Date.now()) {
     scoreProduct(a.product, a.state.shown ?? 0, now) ||
     a.product.id.localeCompare(b.product.id)
   );
+}
+
+function readyCandidate(state) {
+  const ready = usableCandidates(state).filter(({ status }) => status === "ready");
+  return ready.find(({ id }) => id === state.plan?.currentId) ?? ready[0];
+}
+
+export function recommendReview(rows, rowId) {
+  const products = rankProducts(rows);
+  const ready = products.flatMap((row) => {
+    const candidate = readyCandidate(row.state);
+    return candidate ? [{ status: "ready", row, candidate }] : [];
+  });
+  return ready.find(({ row }) => row.id === rowId)
+    ?? ready.find(({ row, candidate }) => row.state.plan.currentId === candidate.id)
+    ?? ready.find(({ row }) => row.state.plan.reviewId)
+    ?? ready[0]
+    ?? { status: products.some(({ state }) => !state.plan?.closed) ? "not_ready" : "empty" };
 }

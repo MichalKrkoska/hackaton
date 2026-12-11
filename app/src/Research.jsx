@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ArrowUpRight, Image, ScanSearch } from 'lucide-react';
 import { safeHttps, selectedReferences } from './creative';
 
@@ -67,6 +68,33 @@ function sourceLabel(href) {
   return host;
 }
 
+const metricLabels = { reach: 'Reach', impressions: 'Impressions', ctr: 'Click-through rate', likes: 'Likes', rank: 'Rank' };
+
+function ReferenceAd({ ad }) {
+  const [failedImage, setFailedImage] = useState(null);
+  const href = safeHttps(ad.sourceUrl);
+  const image = safeHttps(ad.visualUrl);
+  if (!href) return null;
+
+  return (
+    <div className="reference-ad">
+      {image && failedImage !== image && (
+        <a href={href} target="_blank" rel="noreferrer">
+          <img src={image} alt={`Ad by ${ad.advertiser}`} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailedImage(image)} />
+        </a>
+      )}
+      <div>
+        <a className="listing" href={href} target="_blank" rel="noreferrer">
+          {ad.advertiser} · {sourceLabel(href)} <ArrowUpRight size={14} aria-hidden="true" />
+        </a>
+        <p className="research-signal">{metricLabels[ad.metric] ?? ad.metric} · {ad.value}</p>
+        <p>{ad.period}</p>
+        <p className="reference-caption">{ad.caption}</p>
+      </div>
+    </div>
+  );
+}
+
 export default function Research({ research, creative }) {
   const error = research.status === 'error';
   const loading = research.status === 'running';
@@ -84,7 +112,7 @@ export default function Research({ research, creative }) {
       <AgentWorkflow running={loading} />
       <section className="references" aria-labelledby="references-heading">
         <div className="references-heading">
-          <h2 id="references-heading">Relevant ads</h2>
+          <h2 id="references-heading">Ad trends</h2>
           <div className="scout-status" role="status">
             {loading && <span className="run-pulse" aria-hidden="true" />}
             <strong>{error ? 'Status unavailable' : research.status === 'loading' ? 'Checking status' : research.configured === false ? 'Setup required' : labels[research.status]}</strong>
@@ -102,12 +130,16 @@ export default function Research({ research, creative }) {
               {reference.signal && <p className="research-signal">{reference.signal}</p>}
               {reference.pattern && <p>{reference.pattern}</p>}
             </div>
-            <div className="reference-sources">
+            {reference.ads?.length > 0 ? (
+              <div className="reference-ads">
+                {reference.ads.map(ad => <ReferenceAd key={ad.sourceUrl} ad={ad} />)}
+              </div>
+            ) : <div className="reference-sources">
               {reference.sources.map(source => {
                 const href = safeHttps(source);
                 return href && <a key={href} href={href} target="_blank" rel="noreferrer" className="listing">{sourceLabel(href)} <ArrowUpRight size={14} aria-hidden="true" /></a>;
               })}
-            </div>
+            </div>}
           </article>
         )) : (
           <div className="research-empty">

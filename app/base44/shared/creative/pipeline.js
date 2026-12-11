@@ -61,6 +61,12 @@ function workPending(state) {
     usableCandidates(state).some(({ status }) => status === "queued" || status === "generating"));
 }
 
+function canStartPlan(state, week, now) {
+  const { plan } = state;
+  return !plan || (plan.week !== week && (plan.closed || !plan.reviewId)) ||
+    (plan.closed && !state.approved && state.cooldownUntil > 0 && state.cooldownUntil <= now);
+}
+
 export async function syncCatalog(context) {
   const { CreativeProduct } = context.entities;
   const [catalog, existing] = await Promise.all([context.fetchCatalog(true), listRows(CreativeProduct)]);
@@ -248,11 +254,12 @@ export async function advanceProduct(context, productId, knownWeeks) {
   const state = row.state;
   const newest = weeks[0];
   let plan = state.plan;
-  if (!plan || (plan.week !== newest.week && (plan.closed || !plan.reviewId))) {
+  if (canStartPlan(state, newest.week, Date.now())) {
     const templates = await recentTrends(context.entities.CreativeTrend);
     if (!templates.length) return;
     plan = initialPlan(row, { ...newest, templates });
     state.plan = plan;
+    delete state.cooldownUntil;
     if (!(await saveReview(CreativeProduct, row, state))) return true;
     row.revision++;
   }
@@ -361,14 +368,6 @@ export async function advanceProduct(context, productId, knownWeeks) {
   return Boolean(workPending(state));
 }
 
-export async function continueProduct(context, productId) {
-  const until = Date.now() + 16_000;
-  while (await advanceProduct(context, productId)) {
-    if (Date.now() >= until) return;
-    await new Promise((resolve) => setTimeout(resolve, 1_200));
-  }
-}
-
 export async function drainJobs(context, { continuous = false } = {}) {
   const { CreativeWeek, CreativeProduct } = context.entities;
   const [pending, ready, records] = await Promise.all([
@@ -376,7 +375,6 @@ export async function drainJobs(context, { continuous = false } = {}) {
     CreativeWeek.filter({ status: "ready" }, "-week", 100),
     listRows(CreativeProduct),
   ]);
-  // Review requests use advanceProduct directly and never start research.
   const latest = pending[0] ? weekRow(pending[0]) : null;
   const research = (photoResearchRequest(latest)
     ? advanceResearch(context, latest)
@@ -387,11 +385,10 @@ export async function drainJobs(context, { continuous = false } = {}) {
     await research;
     return { status: "awaiting_research" };
   }
-  const products = rankProducts(records.map(productRow)).filter(({ state }) => {
-    const plan = state.plan;
-    return !plan || (plan.week !== ready[0].week && (plan.closed || !plan.reviewId)) ||
-      workPending(state);
-  });
+  const now = Date.now();
+  const products = rankProducts(records.map(productRow), now).filter(({ state }) =>
+    canStartPlan(state, ready[0].week, now) || workPending(state)
+  );
   products.sort((first, second) =>
     Number(!first.state.plan?.reviewId) - Number(!second.state.plan?.reviewId) ||
     (first.state.plan?.workedAt ?? 0) - (second.state.plan?.workedAt ?? 0)

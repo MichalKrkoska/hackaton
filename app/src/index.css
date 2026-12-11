@@ -195,6 +195,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid currentColor; outline
 .reference p { color: var(--color-muted); font-size: .8125rem; }
 .reference-sources { display: grid; gap: .375rem; }
 .reference .research-signal { font-weight: 650; color: var(--color-ink); }
+.reference-ads { grid-column: 1 / -1; display: grid; gap: .75rem; }
+.reference-ad { display: flex; align-items: flex-start; gap: .75rem; }
+.reference-ad img { display: block; width: 5.5rem; height: 5.5rem; object-fit: contain; background: var(--color-line); }
+.reference-ad > div { min-width: 0; }
+.reference-caption { white-space: pre-line; overflow-wrap: anywhere; margin-top: .375rem; }
 
 @media (max-width: 40rem) {
   .top-inner { grid-template-columns: 1fr auto; gap: .625rem; }

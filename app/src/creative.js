@@ -55,5 +55,5 @@ export function selectedReferences(references, creative) {
   const exact = references.find(reference => reference.id === creative?.templateId);
   const sources = new Set(creative?.sourceUrls ?? []);
   const related = references.filter(reference => reference.sources.some(source => sources.has(source)));
-  return [...new Set([exact, ...related, ...references].filter(Boolean))].slice(0, 3);
+  return [...new Set([exact, ...related, ...references].filter(Boolean))];
 }

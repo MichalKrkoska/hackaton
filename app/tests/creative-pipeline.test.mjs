@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readTemplates } from "../base44/shared/creative/agents.js";
+import { oasisClient } from "../base44/shared/creative/oasis.js";
 import { advanceProduct, drainJobs, startWeek, syncCatalog } from "../base44/shared/creative/pipeline.js";
 import { nextReview, recordDecision } from "../base44/shared/creative/review.js";
 import { productRow } from "../base44/shared/creative/store.js";
@@ -61,13 +62,11 @@ const product = (id, days) => ({
 async function fixture() {
   const entities = { CreativeProduct: entity(), CreativeWeek: entity(), CreativeTrend: entity() };
   const calls = [];
-  const tasks = [];
   const catalog = [{ ...product("older", 160), unitCost: { amount: "300.00", currencyCode: "USD" } }, product("newer", 1)];
   const context = {
     entities,
     fetchCatalog: async () => catalog,
     fetchBrand: async () => ({ theme: "Test theme" }),
-    background: (task) => tasks.push(task),
     oasis: {
       configured: true,
       start(role, id, payload) { calls.push({ role, id, payload }); },
@@ -81,7 +80,7 @@ async function fixture() {
     },
   };
   async function settle() {
-    while (tasks.length) await Promise.all(tasks.splice(0));
+    for (let i = 0; i < 5; i++) await drainJobs(context);
   }
   await syncCatalog(context);
   await startWeek(context);
@@ -165,6 +164,7 @@ test("fast swipes return not_ready, exhaustion cools down, and rejections preser
     action: "reject_creative", reviewId: card.reviewId, creativeId: card.creative.id,
   });
   assert.equal((await decline(replacement)).status, "not_ready");
+  assert.equal((await nextReview(context)).status, "not_ready");
   await settle();
   await advanceProduct(context, active.id);
   const last = await nextReview(context);
@@ -196,10 +196,12 @@ test("rejection triage can retire a template without blocking the next card", as
     ]))
     : originalReplies(role, ids);
   const first = await nextReview(context);
+  const callCount = calls.length;
   const second = await recordDecision(context, {
     action: "reject_creative", reviewId: first.reviewId, creativeId: first.creative.id,
   });
   assert.equal(second.status, "ready");
+  assert.equal(calls.length, callCount);
   await settle();
   const { state } = productRow(entities.CreativeProduct.records()[0]);
   assert.deepEqual(state.plan.retiredTemplates, [first.creative.templateId]);
@@ -207,6 +209,47 @@ test("rejection triage can retire a template without blocking the next card", as
   const triage = calls.find(({ role }) => role === "triage");
   assert.equal(triage.payload.recentVotes[0].action, "reject_creative");
   assert.equal(calls.filter(({ role }) => role === "researcher").length, 1);
+});
+
+test("the recommender serves a ready creative even when an older product is still generating", async () => {
+  const { context, entities, calls } = await fixture();
+  const record = entities.CreativeProduct.records().find(({ shopify_id }) => shopify_id === "older");
+  const { state } = productRow(record);
+  state.plan.candidates = state.plan.candidates.map((candidate) => ({ ...candidate, status: "generating" }));
+  await entities.CreativeProduct.updateMany({ id: record.id, revision: record.revision }, {
+    $set: { review: JSON.stringify(state) }, $inc: { revision: 1 },
+  });
+
+  const callCount = calls.length;
+  const card = await nextReview(context);
+  assert.equal(card.status, "ready");
+  assert.equal(card.product.id, "newer");
+  assert.equal(calls.length, callCount);
+});
+
+test("the background worker replenishes an unapproved product after its cooldown", async () => {
+  const { context, entities, calls, settle } = await fixture();
+  const record = entities.CreativeProduct.records().find(({ shopify_id }) => shopify_id === "older");
+  const { state } = productRow(record);
+  const originalIds = new Set(state.plan.candidates.map(({ id }) => id));
+  state.plan.closed = true;
+  state.cooldownUntil = Date.now() + 60_000;
+  await entities.CreativeProduct.updateMany({ id: record.id, revision: record.revision }, {
+    $set: { review: JSON.stringify(state) }, $inc: { revision: 1 },
+  });
+  const callCount = calls.length;
+  await settle();
+  assert.equal(calls.length, callCount);
+
+  const cooling = entities.CreativeProduct.get(record.id);
+  state.cooldownUntil = Date.now() - 1;
+  await entities.CreativeProduct.updateMany({ id: record.id, revision: cooling.revision }, {
+    $set: { review: JSON.stringify(state) }, $inc: { revision: 1 },
+  });
+  await settle();
+  const newReady = productRow(entities.CreativeProduct.get(record.id)).state.plan.candidates;
+  assert.equal(newReady.length, 3);
+  assert.ok(newReady.every(({ id, status }) => !originalIds.has(id) && status === "ready"));
 });
 
 test("research is stored in the trend library before matching", async () => {
@@ -229,6 +272,25 @@ test("new patterns require an ad with a listing, an image, a caption and a popul
     { ...ad, metric: "active" },
   ];
   assert.equal(readTemplates({ templates: [{ ...reference, ads: incomplete }] }, { requireAds: true }), null);
+});
+
+test("Oasis results are read from the thread of the original request", async (t) => {
+  const value = { requestId: "research-1", templates: [template("editorial")] };
+  const result = { sender_type: "agent", sender_id: "scout", content: JSON.stringify(value) };
+  const fetch = t.mock.method(globalThis, "fetch", (input) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith("/threads/first")) {
+      return Response.json({ replies: { messages: [{ ...result, sender_id: "another-agent" }, result] } });
+    }
+    return Response.json({ messages: [
+      { id: "first", sender_type: "human", idempotency_key: value.requestId, reply_count: 2 },
+      { id: "unrelated", sender_type: "human", idempotency_key: "different-request", reply_count: 1 },
+    ] });
+  });
+  const config = { OASIS_API_KEY: "test", OASIS_RESEARCHER_ID: "scout", OASIS_RESEARCHER_ROOM_ID: "research-room" };
+  const replies = await oasisClient((key) => config[key]).replies("researcher", new Set([value.requestId]));
+  assert.deepEqual(replies.get(value.requestId), value);
+  assert.equal(fetch.mock.callCount(), 2);
 });
 
 test("continuous mode asks Oasis to browse again when the hourly search is due", async () => {

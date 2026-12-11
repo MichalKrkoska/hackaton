@@ -43,21 +43,30 @@ export function oasisClient(getSecret) {
     },
     async replies(role, requests) {
       const found = new Map();
+      function accept(message) {
+        if (message.sender_type !== "agent" || typeof message.content !== "string") return;
+        if (message.sender_id && message.sender_id !== targets[role].agent) return;
+        try {
+          const value = JSON.parse(message.content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""));
+          if (requests.has(value?.requestId) && !found.has(value.requestId)) found.set(value.requestId, value);
+        } catch {
+          // Oasis can send progress updates before the JSON result.
+        }
+      }
       let before = null;
       for (let page = 0; page < 5 && found.size < requests.size; page++) {
         const query = new URLSearchParams({ limit: "100" });
         if (before) query.set("before", before);
         const result = await oasisRequest(apiKey, `${path(role)}?${query}`);
-        for (const message of result.messages) {
-          if (message.sender_type !== "agent" || typeof message.content !== "string") continue;
-          if (message.sender_id && message.sender_id !== targets[role].agent) continue;
-          try {
-            const value = JSON.parse(message.content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""));
-            if (requests.has(value?.requestId) && !found.has(value.requestId)) found.set(value.requestId, value);
-          } catch {
-            // Oasis can send plain-text progress updates before the JSON result.
-          }
-        }
+        result.messages.forEach(accept);
+        const roots = result.messages.filter(({ idempotency_key, reply_count }) =>
+          reply_count > 0 && requests.has(idempotency_key) && !found.has(idempotency_key)
+        );
+        await Promise.allSettled(roots.map(async ({ id }) => {
+          const room = encodeURIComponent(targets[role].room);
+          const thread = await oasisRequest(apiKey, `/rooms/${room}/threads/${encodeURIComponent(id)}`);
+          thread.replies.messages.forEach(accept);
+        }));
         if (!result.has_more || !result.oldest_cursor || result.oldest_cursor === before) break;
         before = result.oldest_cursor;
       }

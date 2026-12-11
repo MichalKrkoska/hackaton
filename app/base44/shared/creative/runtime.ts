@@ -1,4 +1,4 @@
-import { secrets, waitUntil } from "base44:runtime";
+import { secrets } from "base44:runtime";
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.65";
 import { listShopifyCatalog, loadShopifyBrand } from "../shopify-catalog.ts";
 import { oasisClient } from "./oasis.js";
@@ -37,11 +37,6 @@ export async function adminContext(request: Request) {
         return value;
       }
       throw new ReviewError("The Shopify theme could not be read. Check read_themes or the brand profile.", 503);
-    },
-    background(task: Promise<unknown>) {
-      waitUntil(task.catch((error) => {
-        console.error("Stockroom background job:", error instanceof Error ? error.message : "Unknown error");
-      }));
     },
   };
 }
