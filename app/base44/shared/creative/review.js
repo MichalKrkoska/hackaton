@@ -13,11 +13,12 @@ export class ReviewError extends Error {
   }
 }
 
-function preview(row, state, candidate) {
+function preview(row, state, candidate, adPlan) {
   return {
     status: "ready", reviewId: state.plan.reviewId, product: row.product,
     creative: presentCreative(candidate.creative),
     activeCreative: state.approved ? presentCreative(state.approved) : null,
+    ...(adPlan ? { adPlan } : {}),
   };
 }
 
@@ -29,9 +30,11 @@ export async function nextReview(context, rowId) {
   const { CreativeProduct } = context.entities;
   for (let attempt = 0; attempt < 4; attempt++) {
     const products = rankProducts((await listRows(CreativeProduct)).map(productRow));
-    const open = products.find(({ state }) => state.plan?.reviewId && !state.plan.closed);
-    const selected = rowId ? products.find((row) => row.id === rowId && !row.state.plan?.closed) : open;
-    const row = selected ?? products.find(({ state }) => usableCandidates(state).some(({ status }) => status === "ready"));
+    const ready = products.filter(({ state }) => usableCandidates(state).some(({ status }) => status === "ready"));
+    const row = ready.find((product) => product.id === rowId)
+      ?? ready.find(({ state }) => usableCandidates(state).some(({ id, status }) => status === "ready" && id === state.plan.currentId))
+      ?? ready.find(({ state }) => state.plan.reviewId)
+      ?? ready[0];
     if (!row) {
       const pending = products.find(({ state }) => !state.plan || !state.plan.closed);
       if (!pending) return { status: "empty" };
@@ -42,19 +45,15 @@ export async function nextReview(context, rowId) {
     const plan = state.plan;
     const available = usableCandidates(state);
     const current = available.find(({ id, status }) => id === plan.currentId && status === "ready");
-    if (current) return preview(row, state, current);
+    if (current) return preview(row, state, current, context.adPlan);
 
     const candidate = available.find(({ status }) => status === "ready");
-    if (!candidate) {
-      queueWork(context, row.id);
-      return { status: "not_ready", reviewId: plan.reviewId };
-    }
     if (!plan.reviewId) {
       plan.reviewId = crypto.randomUUID();
       state.shown = (state.shown ?? 0) + 1;
     }
     plan.currentId = candidate.id;
-    if (await saveReview(CreativeProduct, row, state)) return preview(row, state, candidate);
+    if (await saveReview(CreativeProduct, row, state)) return preview(row, state, candidate, context.adPlan);
   }
   return { status: "not_ready" };
 }

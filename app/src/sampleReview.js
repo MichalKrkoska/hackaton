@@ -7,7 +7,8 @@ const listings = [
   {
     title: 'Gucci ostrich leather crossbody',
     age: 160,
-    amount: '509.12',
+    amount: '449.00',
+    cost: '349.00',
     photo: '1vsx6kYcpYs2M20X6iDe2TAxeUwZbf7GS.jpg?v=1792326011',
     handle: 'gucci-ostrich-leather-logo-crossbody-bag-in-yellow-js10630',
     headlines: ['A little gold goes a long way.', 'The crossbody with character.'],
@@ -16,6 +17,7 @@ const listings = [
     title: 'Louis Vuitton Neverfull MM',
     age: 124,
     amount: '3300.00',
+    cost: '2860.00',
     photo: '1mIQ4L1AKmuwGqnWQuYfvqHAB_I86cE00.jpg?v=1792326012',
     handle: 'lv-neverfull-medium-reversible-white-and-khaki-ly795',
     headlines: ['Room for whatever comes next.', 'Your everyday carryall.'],
@@ -57,11 +59,13 @@ export function sampleReview(name, input) {
   return {
     status: 'ready',
     reviewId: `sample-${productIndex}`,
+    adPlan: { placements: ['Instagram', 'Facebook'], budget: { amount: '40', currencyCode: 'USD' } },
     product: {
       title: listing.title,
       createdAt: new Date(Date.now() - listing.age * 86_400_000).toISOString(),
       stock: 1,
       price,
+      ...(listing.cost ? { unitCost: { amount: listing.cost, currencyCode: 'USD' } } : {}),
       url: storefront + listing.handle,
     },
     creative: presentCreative({

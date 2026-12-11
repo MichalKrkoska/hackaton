@@ -9,10 +9,10 @@ export function safeHttps(value) {
   }
 }
 
-export function money(amount, currency) {
+export function money(amount, currency, options) {
   if (!Number.isFinite(Number(amount)) || amount == null || !currency) return null;
   try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(Number(amount));
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency, ...options }).format(Number(amount));
   } catch {
     return null;
   }

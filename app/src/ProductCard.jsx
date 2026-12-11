@@ -1,27 +1,55 @@
-import { useMemo } from 'react';
-import { ArrowUpRight, ImageOff } from 'lucide-react';
-import { motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
+import { useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, Check, ImageOff, Shield, X } from 'lucide-react';
+import { motion, useIsPresent, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
 import { money, renderCreative, safeHttps } from './creative';
 
 const exitCard = (direction) => ({ x: direction * 210, opacity: 0 });
+const actions = {
+  reject_creative: { label: 'Reject ad', icon: X, button: 'button' },
+  hide_product: { label: 'Keep product', icon: Shield, button: 'button button--quiet' },
+  approve: { label: 'Approve ad', icon: Check, button: 'button button--approve' },
+};
+
+function swipeProgress({ x, y }, threshold) {
+  return Math.abs(x) >= Math.abs(y) * 1.2 ? x / threshold : 0;
+}
 
 export default function ProductCard({ card, saving, onDecision }) {
-  const { product, creative } = card;
+  const { product, creative, adPlan } = card;
   const reducedMotion = useReducedMotion();
+  const isPresent = useIsPresent();
+  const disabled = saving || !isPresent;
+  const [armed, setArmed] = useState(null);
+  const threshold = useRef(85);
   const x = useMotionValue(0);
-  const rotate = useTransform(x, [-250, 0, 250], [-8, 0, 8]);
-  const left = useTransform(x, [-115, -24], [1, 0]);
-  const right = useTransform(x, [24, 115], [0, 1]);
-  const age = Math.max(0, Math.floor((Date.now() - Date.parse(product.createdAt)) / 86400000));
-  const currentPrice = money(product.price.amount, product.price.currencyCode);
+  const progress = useMotionValue(0);
+  const rotate = useTransform(x, [-250, 0, 250], [-7, 0, 7]);
+  const left = useTransform(progress, [-1, -.18], [1, 0]);
+  const right = useTransform(progress, [.18, 1], [0, 1]);
+  const days = Math.floor((Date.now() - Date.parse(product.createdAt)) / 86_400_000);
+  const age = Number.isFinite(days) ? Math.max(0, days) : null;
+  const price = product.price;
+  const cash = money(price.amount, price.currencyCode, { minimumFractionDigits: 0 });
+  const cost = product.unitCost;
+  const gross = !product.hasPriceRange && cost?.currencyCode === price.currencyCode && cost.amount != null
+    ? money(Number(price.amount) - Number(cost.amount), price.currencyCode, { maximumFractionDigits: 0 })
+    : null;
+  const budget = money(adPlan?.budget?.amount, adPlan?.budget?.currencyCode, { minimumFractionDigits: 0 });
   const asset = useMemo(() => renderCreative(creative.svg, creative.imageUrl), [creative.svg, creative.imageUrl]);
   const listing = safeHttps(product.url);
 
+  function trackDrag(_event, info) {
+    const completion = swipeProgress(info.offset, threshold.current);
+    progress.set(completion);
+    setArmed(completion <= -1 ? 'reject_creative' : completion >= 1 ? 'approve' : null);
+  }
+
   function finishDrag(event, info) {
-    if (event.type === 'pointercancel' || saving) return;
-    const { x: horizontal, y: vertical } = info.offset;
-    if (Math.abs(horizontal) < 85 || Math.abs(horizontal) < Math.abs(vertical) * 1.2) return;
-    onDecision(horizontal < 0 ? 'reject_creative' : 'approve');
+    const completion = swipeProgress(info.offset, threshold.current);
+    progress.set(0);
+    setArmed(null);
+    if (event.type === 'pointercancel' || disabled || Math.abs(completion) < 1) return;
+    onDecision(completion < 0 ? 'reject_creative' : 'approve');
   }
 
   return (
@@ -34,29 +62,61 @@ export default function ProductCard({ card, saving, onDecision }) {
       exit={reducedMotion ? { opacity: 0 } : 'dismiss'}
       transition={{ duration: reducedMotion ? 0 : 0.16 }}
     >
-      <motion.div
-        className="creative"
-        aria-label="Ad creative"
-        style={{ x, rotate: reducedMotion ? 0 : rotate }}
-        drag={saving ? false : 'x'}
-        dragConstraints={{ left: 0, right: 0 }}
-        dragElastic={0.86}
-        dragMomentum={false}
-        dragSnapToOrigin
-        onDragEnd={finishDrag}
-        onDragStart={event => event.preventDefault()}
-      >
-        {asset || <span className="no-image"><ImageOff aria-hidden="true" /> Creative unavailable</span>}
-        <motion.span className="swipe-label swipe-label--left" style={{ opacity: left }} aria-hidden="true">Try another ad</motion.span>
-        <motion.span className="swipe-label swipe-label--right" style={{ opacity: right }} aria-hidden="true">Approve creative</motion.span>
-      </motion.div>
-      <div className="review-details">
-        <div className="product-label">
-          <h2 id="product-title">{product.title}</h2>
-          <span>{age} {age === 1 ? 'day' : 'days'} in catalog · {product.stock} in stock</span>
+      <div className="review-layout">
+        <div className="review-details">
+          <div className="product-label">
+            <h2 id="product-title">{product.title}</h2>
+            <p>{age !== null && `${age} ${age === 1 ? 'day' : 'days'} listed · `}{product.stock} in stock</p>
+          </div>
+          <dl className="review-finances">
+            {cash && <div className="cash">
+              <dt>Cash freed up</dt>
+              <dd>{product.hasPriceRange ? <small>From </small> : null}{cash}</dd>
+            </div>}
+            {gross && <div className="profit">
+              <dt>Gross profit</dt>
+              <dd>≈ {gross}</dd>
+            </div>}
+          </dl>
           {listing && <a className="listing" href={listing} target="_blank" rel="noreferrer">View listing <ArrowUpRight size={14} aria-hidden="true" /></a>}
         </div>
-        <div className="current-price"><span>Current price</span><strong>{product.hasPriceRange ? 'From ' : ''}{currentPrice}</strong></div>
+        <motion.div
+          className="creative"
+          aria-label="Ad creative"
+          style={{ x, rotate: reducedMotion ? 0 : rotate }}
+          drag={disabled ? false : 'x'}
+          dragConstraints={{ left: 0, right: 0 }}
+          dragElastic={0.86}
+          dragMomentum={false}
+          dragSnapToOrigin
+          onDragStart={(event) => {
+            event.preventDefault();
+            if (event.target instanceof Element) {
+              const width = event.target.closest('.creative')?.clientWidth;
+              if (width) threshold.current = width / 4;
+            }
+          }}
+          onDrag={trackDrag}
+          onDragEnd={finishDrag}
+        >
+          {asset || <span className="no-image"><ImageOff aria-hidden="true" /> Creative unavailable</span>}
+          <motion.span className="swipe-label swipe-label--left" style={{ opacity: left }} aria-hidden="true">
+            <X size={20} />{actions.reject_creative.label}
+          </motion.span>
+          <motion.span className="swipe-label swipe-label--right" style={{ opacity: right }} aria-hidden="true">
+            <Check size={20} />{actions.approve.label}
+          </motion.span>
+        </motion.div>
+      </div>
+      {budget && adPlan.placements?.length > 0 && <p className="ad-plan">
+        Proposed ad plan · {adPlan.placements.join(' + ')} · <strong>{budget} total budget</strong>
+      </p>}
+      <div className="decisions" aria-label="Ad decisions">
+        {Object.entries(actions).map(([action, { label, icon: Icon, button }]) => (
+          <button key={action} className={button} data-armed={armed === action || undefined} disabled={disabled} onClick={() => onDecision(action)}>
+            <Icon size={16} aria-hidden="true" />{label}
+          </button>
+        ))}
       </div>
     </motion.article>
   );

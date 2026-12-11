@@ -63,7 +63,7 @@ function workPending(state) {
 
 export async function syncCatalog(context) {
   const { CreativeProduct } = context.entities;
-  const [catalog, existing] = await Promise.all([context.fetchCatalog(), listRows(CreativeProduct)]);
+  const [catalog, existing] = await Promise.all([context.fetchCatalog(true), listRows(CreativeProduct)]);
   const active = new Map(catalog.filter((product) => product.image?.url).map((product) => [product.id, product]));
   const newProducts = [];
   for (const record of existing) {
@@ -188,10 +188,14 @@ async function settleResearchGaps(entity, gaps, foundTrends) {
   }
 }
 
+function productForCreative({ unitCost, ...product }) {
+  return product;
+}
+
 function matchInput(row, week, excluded) {
   const { state, product } = row;
   return {
-    product, brand: week.brand, preferences: week.preferences,
+    product: productForCreative(product), brand: week.brand, preferences: week.preferences,
     templates: week.templates.filter(({ id }) => !excluded.includes(id)),
     approved: state.approved ? {
       templateId: state.approved.templateId, template: state.approved.template,
@@ -219,7 +223,7 @@ function creatorJob(row, week, candidate, candidates) {
   return {
     id: candidate.id, createdAt: Date.now(),
     payload: {
-      product: row.product, brand: week.brand, preferences: week.preferences, template,
+      product: productForCreative(row.product), brand: week.brand, preferences: week.preferences, template,
       variant: candidate.variant,
       visualDirection: candidate.direction ?? (candidate.variant === 0
         ? "Use the most suitable presentation for the template."

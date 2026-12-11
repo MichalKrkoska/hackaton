@@ -22,7 +22,7 @@ Set headings, the wordmark, and prominent figures in **Space Grotesk**. Use **In
 ## Reusable patterns
 
 - **App shell.** Set **StockGone** in white on the black masthead with a small green right arrow immediately after the wordmark. Use the arrow on ink for the browser tab icon. Place app-wide actions in the header.
-- **Creative review.** Center one finished ad at a time. Drag left to try another ad or right to approve. Keep the equivalent buttons visible with **Keep product** centered below the card. Place the product name, listing link, catalog age, price and stock directly beneath the creative.
+- **Creative review.** Show one finished ad at a time. Give **Cash freed up** the largest type and **Gross profit** the next largest. Show the product details and figures beside the ad on desktop and above it on mobile. Reveal **Reject ad** and **Approve ad** stamps during the drag. Keep the equivalent buttons visible with **Keep product** in the center.
 - **Research.** Show the original Oasis avatars in color. Use a flat green fill for the status dot and moving handoff dots during an active run. Give each ad reference a source link and its observed signal when available.
 - **Buttons.** Use `.button` for secondary actions, `.button--primary` for neutral primary actions, and `.button--approve` for approval. Use Lucide for functional icons alongside a label or an accessible name.
 - **Images:** Use the merchant’s original product photography. Preserve the item’s color, texture, and condition. Fit the photo without cropping out essential details.
@@ -30,6 +30,6 @@ Set headings, the wordmark, and prominent figures in **Space Grotesk**. Use **In
 
 ## UI copy
 
-Use **StockGone** in the masthead, page title, and sign-in branding. Keep StockGone’s identity independent of the connected merchant. Use sentence case and real values. Preferred labels include **Review creatives**, **Try another ad**, **Keep product**, **Approve creative**, and **Catalog age**.
+Use **StockGone** in the masthead, page title, and sign-in branding. Keep StockGone’s identity independent of the connected merchant. Use sentence case and real values. Preferred labels include **Review creatives**, **Reject ad**, **Keep product**, **Approve ad**, and **Days listed**.
 
-Avoid “demo,” “temporary,” “example,” and placeholder merchant branding in the product UI. For generated creative, use **Approve creative** when approval saves a draft. Use **Estimated net cash back** and **Estimated profit** only when those values can be calculated from the available inputs. Keep item age labeled **Catalog age** unless inventory aging is measured directly.
+Avoid “demo,” “temporary,” “example,” and placeholder merchant branding in the product UI. **Cash freed up** uses the unit selling price. Show **Gross profit** only when the Shopify cost is known. Place a configured **Proposed ad plan** above the action buttons.

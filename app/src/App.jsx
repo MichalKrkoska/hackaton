@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, Shield, X } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { base44 } from '@/api/base44Client';
 import ProductCard from '@/ProductCard';
@@ -18,8 +18,8 @@ async function reviewRequestFor(name, input) {
 }
 
 const feedback = {
-  approve: 'Creative approved and saved.',
-  reject_creative: 'This creative was skipped.',
+  approve: 'Ad approved and saved.',
+  reject_creative: 'Ad rejected.',
   hide_product: 'Product kept out of the clearance queue.',
 };
 
@@ -143,11 +143,6 @@ export default function App() {
                 {card && <ProductCard key={card.creative.id} card={card} saving={saving} onDecision={decide} />}
               </AnimatePresence>
             </div>
-            {card && <div className="decisions" aria-label="Creative decisions">
-              <button className="button" disabled={saving} onClick={() => decide('reject_creative')}><X size={16} aria-hidden="true" />Try another ad</button>
-              <button className="button button--quiet" disabled={saving} onClick={() => decide('hide_product')}><Shield size={15} aria-hidden="true" />Keep product</button>
-              <button className="button button--approve" disabled={saving} onClick={() => decide('approve')}><Check size={16} aria-hidden="true" />Approve creative</button>
-            </div>}
             <p className={notice?.approved ? 'decision-notice success-ink' : 'decision-notice'} role="status">{notice?.text}</p>
           </section>
         )}

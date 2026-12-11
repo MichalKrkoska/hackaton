@@ -62,7 +62,7 @@ async function fixture() {
   const entities = { CreativeProduct: entity(), CreativeWeek: entity(), CreativeTrend: entity() };
   const calls = [];
   const tasks = [];
-  const catalog = [product("older", 160), product("newer", 1)];
+  const catalog = [{ ...product("older", 160), unitCost: { amount: "300.00", currencyCode: "USD" } }, product("newer", 1)];
   const context = {
     entities,
     fetchCatalog: async () => catalog,
@@ -93,6 +93,8 @@ test("oldest product first, original photo, reload, rejection, rematch and opt-o
   const { context, entities, calls, settle } = await fixture();
   const first = await nextReview(context);
   assert.equal(first.product.id, "older");
+  assert.equal(first.product.unitCost.amount, "300.00");
+  assert.ok(calls.filter(({ payload }) => payload.product).every(({ payload }) => !("unitCost" in payload.product)));
   assert.equal(first.creative.imageUrl, photo);
   assert.match(first.creative.svg, /&amp; original/);
   assert.equal((await nextReview(context)).reviewId, first.reviewId);
@@ -118,6 +120,24 @@ test("oldest product first, original photo, reload, rejection, rematch and opt-o
   const hidden = productRow(entities.CreativeProduct.records()[0]).state;
   assert.equal(hidden.hidden, true);
   assert.equal(hidden.shown, 1);
+});
+
+test("rejecting the last ready ad for a product advances to the next ready product", async () => {
+  const { context, entities, settle } = await fixture();
+  const first = await nextReview(context);
+  const row = productRow(entities.CreativeProduct.records()[0]);
+  row.state.plan.candidates = row.state.plan.candidates.filter(({ id }) => id === first.creative.id);
+  await entities.CreativeProduct.updateMany({ id: row.id, revision: row.revision }, {
+    $set: { review: JSON.stringify(row.state) }, $inc: { revision: 1 },
+  });
+
+  const next = await recordDecision(context, {
+    action: "reject_creative", reviewId: first.reviewId, creativeId: first.creative.id,
+  });
+  assert.equal(next.status, "ready");
+  assert.equal(next.product.id, "newer");
+  await settle();
+  assert.equal((await nextReview(context)).reviewId, next.reviewId);
 });
 
 test("fast swipes return not_ready, exhaustion cools down, and rejections preserve an approval", async () => {

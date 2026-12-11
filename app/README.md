@@ -56,4 +56,6 @@ The worker asks the Oasis researcher to browse current ad sources every hour. It
 
 **Review** displays the exact rendered creative from the review response. Mouse and touch swipes use the same decision endpoint as the buttons. The backend rechecks availability on approval and saves the creative in StockGone.
 
+Review uses the current selling price for cash freed up and displays approximate gross profit when an unambiguous single-variant Shopify unit cost is available in the synced catalog. Review can display a merchant-configured proposed plan from the Base44 secret `STOCKGONE_AD_PLAN`, such as `{"placements":["Instagram","Facebook"],"budget":{"amount":"40","currencyCode":"USD"}}`.
+
 **Research** uses the admin-only `research-status` function to read live Oasis run progress and sourced patterns from the trend library. Deploy this separate read endpoint with `npx base44 functions deploy research-status`.

@@ -20,7 +20,8 @@ export async function adminContext(request: Request) {
   return {
     entities: client.asServiceRole.entities,
     oasis: oasisClient((name: string) => secrets.get(name)),
-    fetchCatalog: () => listShopifyCatalog(...shopifyCredentials()),
+    fetchCatalog: (includeCost = false) => listShopifyCatalog(...shopifyCredentials(), includeCost),
+    adPlan: readAdPlan(secrets.get("STOCKGONE_AD_PLAN")),
     async fetchBrand() {
       const provided = secrets.get("STOCKROOM_BRAND_PROFILE");
       try {
@@ -43,6 +44,19 @@ export async function adminContext(request: Request) {
       }));
     },
   };
+}
+
+function readAdPlan(raw: string | undefined) {
+  if (!raw) return undefined;
+  try {
+    const { placements, budget } = JSON.parse(raw);
+    if (Array.isArray(placements) && placements.length && placements.every((name) => typeof name === "string" && name.trim()) &&
+        /^\d+(?:\.\d{1,2})?$/.test(budget?.amount ?? "") && Number(budget.amount) > 0 &&
+        /^[A-Z]{3}$/.test(budget.currencyCode ?? "")) return { placements, budget };
+  } catch {
+    // A malformed optional plan should not block creative review.
+  }
+  return undefined;
 }
 
 export function reply(data: unknown, status = 200) {
