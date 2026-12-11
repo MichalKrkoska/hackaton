@@ -8,22 +8,25 @@ Use the tokens at the top of [`src/index.css`](src/index.css) in every new scree
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--color-ink` | `#111111` | Main text, masthead, primary action, strong dividers |
+| `--color-ink` | `#111111` | Main text, masthead, neutral primary action, strong dividers |
 | `--color-paper` | `#FFFFFF` | Page, secondary controls, text on ink |
 | `--color-photo` | `#EDEDED` | Product photography and missing-photo background |
 | `--color-muted` | `#555555` | Supporting labels and currency codes |
 | `--color-line` | `#C8C8C8` | Light borders and secondary controls |
+| `--color-accent` | `#42D982` | Logo arrow, approval button, and right-swipe label. Use ink text on this fill. |
+| `--color-accent-hover` | `#37C977` | Hover on the approval button |
+| `--color-success-ink` | `#12633A` | Success text and icons on white, and the approval button border |
 
 Set headings, the wordmark, and prominent figures in **Space Grotesk**. Use **Inter** for labels, body text, and controls. Both fonts ship with the app. Use tabular figures when values update in place. Favor square corners, single-pixel dividers, and ample spacing. Keep surfaces matte and neutral.
 
 ## Reusable patterns
 
-- **App shell:** Black masthead with the exact wordmark **StockGone** in white. Place app-wide actions in the header.
+- **App shell.** Set **StockGone** in white on the black masthead with a small green right arrow immediately after the wordmark. Use the arrow on ink for the browser tab icon. Place app-wide actions in the header.
 - **Creative review.** Center one finished ad at a time. Drag left to try another ad or right to approve. Keep the equivalent buttons visible with **Keep product** centered below the card. Place the product name, listing link, catalog age, price and stock directly beneath the creative.
 - **Research.** Keep the workflow and references in the monochrome shell. Show the original Oasis avatars in color. Use the live run status for activity and give each ad reference a source link and its observed signal when available.
-- **Buttons:** Use `.button` for secondary actions and add `.button--primary` to the main action. Use Lucide for functional icons alongside a label or an accessible name.
+- **Buttons.** Use `.button` for secondary actions, `.button--primary` for neutral primary actions, and `.button--approve` for approval. Use Lucide for functional icons alongside a label or an accessible name.
 - **Images:** Use the merchant’s original product photography. Preserve the item’s color, texture, and condition. Fit the photo without cropping out essential details.
-- **States:** Use a visible loading, empty, error, or success message where it helps the merchant. Keep the primary action and keyboard focus visible.
+- **States.** Use a visible loading, empty, error, or success message where it helps the merchant. Use the darker green for confirmed success on white and pair it with a label. Keep pending states and navigation neutral. Keep the primary action and keyboard focus visible.
 
 ## UI copy
 

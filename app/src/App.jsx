@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Shield, X } from 'lucide-react';
+import { ArrowRight, Check, Shield, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { base44 } from '@/api/base44Client';
 import ProductCard from '@/ProductCard';
@@ -27,7 +27,7 @@ export default function App() {
   const [screen, setScreen] = useState(screenFromHash);
   const [review, setReview] = useState({ status: 'loading' });
   const [research, setResearch] = useState({ status: 'loading' });
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(null);
   const [saving, setSaving] = useState(false);
   const [direction, setDirection] = useState(0);
   const pending = useRef(false);
@@ -82,7 +82,7 @@ export default function App() {
     pending.current = true;
     reviewRequest.current++;
     setSaving(true);
-    setNotice('');
+    setNotice(null);
     try {
       const data = await reviewRequestFor('review-decision', {
         reviewId: card.reviewId,
@@ -91,13 +91,13 @@ export default function App() {
       });
       setDirection(action === 'approve' ? 1 : action === 'reject_creative' ? -1 : 0);
       setReview(data);
-      setNotice(feedback[action]);
+      setNotice({ text: feedback[action], approved: action === 'approve' });
     } catch (error) {
       const status = error?.response?.status ?? error?.status;
       if (status === 409) {
         setReview({ status: 'loading' });
-        setNotice('This card changed. Your queue is refreshing.');
-      } else setNotice('Couldn’t save your decision. Try again.');
+        setNotice({ text: 'This card changed. Your queue is refreshing.' });
+      } else setNotice({ text: 'Couldn’t save your decision. Try again.' });
       pending.current = false;
       if (status === 409) loadReview();
     } finally {
@@ -121,7 +121,7 @@ export default function App() {
     <div className="shell">
       <header className="top">
         <div className="top-inner">
-          <a href="#review" className="wordmark">StockGone</a>
+          <a href="#review" className="wordmark">StockGone<ArrowRight className="wordmark-arrow" strokeWidth={3} aria-hidden="true" /></a>
           <nav className="top-navigation" aria-label="StockGone">
             <a href="#review" aria-current={screen === 'review' ? 'page' : undefined}>Review</a>
             <a href="#research" aria-current={screen === 'research' ? 'page' : undefined}>Research</a>
@@ -137,7 +137,7 @@ export default function App() {
             {review.status === 'forbidden' && <div className="status">A StockGone admin account is needed to review creatives.</div>}
             {review.status === 'error' && <div className="status" role="alert"><p>Couldn’t load your queue.</p><button className="button button--primary" onClick={loadReview}>Retry</button></div>}
             {review.status === 'not_ready' && <div className="status caught-up"><h2>Preparing creatives</h2><p>Your next ad will appear here when it’s ready.</p><a className="listing" href="#research">View research</a></div>}
-            {review.status === 'empty' && <div className="status caught-up"><Check size={25} aria-hidden="true" /><h2>You’re caught up</h2>{isSampleReview ? <button className="button" onClick={() => window.location.reload()}>Start over</button> : <p>New creatives will appear here when they’re ready.</p>}</div>}
+            {review.status === 'empty' && <div className="status caught-up"><Check className="success-ink" size={25} aria-hidden="true" /><h2>You’re caught up</h2>{isSampleReview ? <button className="button" onClick={() => window.location.reload()}>Start over</button> : <p>New creatives will appear here when they’re ready.</p>}</div>}
             <div className="card-stage">
               <AnimatePresence mode="wait" initial={false} custom={direction}>
                 {card && <ProductCard key={card.creative.id} card={card} saving={saving} onDecision={decide} />}
@@ -146,9 +146,9 @@ export default function App() {
             {card && <div className="decisions" aria-label="Creative decisions">
               <button className="button" disabled={saving} onClick={() => decide('reject_creative')}><X size={16} aria-hidden="true" />Try another ad</button>
               <button className="button button--quiet" disabled={saving} onClick={() => decide('hide_product')}><Shield size={15} aria-hidden="true" />Keep product</button>
-              <button className="button button--primary" disabled={saving} onClick={() => decide('approve')}><Check size={16} aria-hidden="true" />Approve creative</button>
+              <button className="button button--approve" disabled={saving} onClick={() => decide('approve')}><Check size={16} aria-hidden="true" />Approve creative</button>
             </div>}
-            <p className="decision-notice" role="status">{notice}</p>
+            <p className={notice?.approved ? 'decision-notice success-ink' : 'decision-notice'} role="status">{notice?.text}</p>
           </section>
         )}
       </main>
