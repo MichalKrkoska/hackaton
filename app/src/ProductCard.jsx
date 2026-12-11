@@ -1,9 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Check, Facebook, Globe, ImageOff, Instagram, Shield, X } from 'lucide-react';
-import { motion, useIsPresent, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
+import { animate, motion, useIsPresent, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
 import { money, renderCreative, safeHttps } from './creative';
 
-const exitCard = (direction) => ({ x: direction * 210, opacity: 0 });
 const placementIcons = new Map([['instagram', Instagram], ['facebook', Facebook]]);
 const placementLogos = new Map(['meta', 'pinterest', 'tiktok'].map(name => [name, `/platforms/${name}.svg`]));
 const actions = {
@@ -22,8 +21,11 @@ export default function ProductCard({ card, saving, onDecision }) {
   const isPresent = useIsPresent();
   const disabled = saving || !isPresent;
   const [armed, setArmed] = useState(null);
-  const threshold = useRef(85);
+  const phone = useRef(null);
+  const dragStart = useRef(0);
+  const committing = useRef(false);
   const x = useMotionValue(0);
+  const phoneOpacity = useMotionValue(1);
   const progress = useMotionValue(0);
   const rotate = useTransform(x, [-250, 0, 250], [-7, 0, 7]);
   const left = useTransform(progress, [-1, -.18], [1, 0]);
@@ -49,18 +51,56 @@ export default function ProductCard({ card, saving, onDecision }) {
   const listing = safeHttps(product.url);
   const storyBackdrop = /^#[0-9a-f]{6}$/i.test(creative.design?.background) ? creative.design.background : undefined;
 
+  function resetPhone() {
+    progress.set(0);
+    setArmed(null);
+    if (reducedMotion) {
+      x.set(0);
+      phoneOpacity.set(1);
+    } else {
+      animate(x, 0, { type: 'spring', stiffness: 480, damping: 37 });
+      animate(phoneOpacity, 1, { duration: .12 });
+    }
+  }
+
+  async function commit(action) {
+    if (disabled || committing.current) return;
+    committing.current = true;
+    setArmed(null);
+
+    let departure;
+    if (action !== 'hide_product') {
+      const direction = action === 'reject_creative' ? -1 : 1;
+      const bounds = phone.current.getBoundingClientRect();
+      progress.set(direction);
+      if (reducedMotion) phoneOpacity.set(0);
+      else {
+        const distance = direction < 0 ? bounds.right : window.innerWidth - bounds.left;
+        departure = animate(x, x.get() + direction * (distance + 24), { duration: .23, ease: [.37, 0, .34, 1] });
+        animate(phoneOpacity, 0, { duration: .23, ease: 'easeIn' });
+      }
+    }
+
+    const saved = await onDecision(action, departure);
+    if (!saved) {
+      committing.current = false;
+      resetPhone();
+    }
+  }
+
   function trackDrag(_event, info) {
-    const completion = swipeProgress(info.offset, threshold.current);
+    if (disabled || committing.current) return;
+    x.set(dragStart.current + info.offset.x);
+    const completion = swipeProgress(info.offset, phone.current.clientWidth / 4);
     progress.set(completion);
     setArmed(completion <= -1 ? 'reject_creative' : completion >= 1 ? 'approve' : null);
   }
 
   function finishDrag(event, info) {
-    const completion = swipeProgress(info.offset, threshold.current);
-    progress.set(0);
-    setArmed(null);
-    if (event.type === 'pointercancel' || disabled || Math.abs(completion) < 1) return;
-    onDecision(completion < 0 ? 'reject_creative' : 'approve');
+    if (committing.current) return;
+    const completion = swipeProgress(info.offset, phone.current.clientWidth / 4);
+    if (event.type === 'pointercancel' || disabled || Math.abs(completion) < 1) resetPhone();
+    else commit(completion < 0 ? 'reject_creative' : 'approve');
   }
 
   return (
@@ -69,9 +109,8 @@ export default function ProductCard({ card, saving, onDecision }) {
       aria-labelledby="product-title"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      variants={{ dismiss: exitCard }}
-      exit={reducedMotion ? { opacity: 0 } : 'dismiss'}
-      transition={{ duration: reducedMotion ? 0 : 0.16 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: reducedMotion ? 0 : .12 }}
     >
       <div className="review-layout">
         <div className="review-details">
@@ -93,23 +132,17 @@ export default function ProductCard({ card, saving, onDecision }) {
         </div>
         <div className="review-stage">
           <motion.div
+            ref={phone}
             className="creative"
             aria-label="Ad creative"
-            style={{ x, rotate: reducedMotion ? 0 : rotate }}
-            drag={disabled ? false : 'x'}
-            dragConstraints={{ left: 0, right: 0 }}
-            dragElastic={0.86}
-            dragMomentum={false}
-            dragSnapToOrigin
-            onDragStart={(event) => {
-              event.preventDefault();
-              if (event.target instanceof Element) {
-                const width = event.target.closest('.creative')?.clientWidth;
-                if (width) threshold.current = width / 4;
-              }
+            style={{ x, opacity: phoneOpacity, rotate: reducedMotion ? 0 : rotate }}
+            onPanStart={() => {
+              if (disabled || committing.current) return;
+              x.stop();
+              dragStart.current = x.get();
             }}
-            onDrag={trackDrag}
-            onDragEnd={finishDrag}
+            onPan={trackDrag}
+            onPanEnd={finishDrag}
           >
             <div className="story-screen" style={{ '--story-backdrop': storyBackdrop }}>
               <div className="story-top">
@@ -148,7 +181,7 @@ export default function ProductCard({ card, saving, onDecision }) {
           </p>}
           <div className="decisions" aria-label="Ad decisions">
             {Object.entries(actions).map(([action, { label, icon: Icon, button }]) => (
-              <button key={action} className={button} data-armed={armed === action || undefined} disabled={disabled} onClick={() => onDecision(action)}>
+              <button key={action} className={button} data-armed={armed === action || undefined} disabled={disabled} onClick={() => commit(action)}>
                 <Icon size={16} aria-hidden="true" />{label}
               </button>
             ))}

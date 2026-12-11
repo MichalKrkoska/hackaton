@@ -46,7 +46,6 @@ export default function App() {
   const [research, setResearch] = useState({ status: 'loading' });
   const [notice, setNotice] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [direction, setDirection] = useState(0);
   const pending = useRef(false);
   const reviewRequest = useRef(0);
   const researchRequest = useRef(0);
@@ -103,21 +102,21 @@ export default function App() {
   }, [loadResearch, loadReview, review.status, screen]);
 
   const card = review.status === 'ready' ? review : null;
-  const decide = useCallback(async (action) => {
-    if (!card || pending.current) return;
+  const decide = useCallback(async (action, departure) => {
+    if (!card || pending.current) return false;
     pending.current = true;
     reviewRequest.current++;
     setSaving(true);
     setNotice(null);
     try {
-      const data = await reviewRequestFor('review-decision', {
+      const [data] = await Promise.all([reviewRequestFor('review-decision', {
         reviewId: card.reviewId,
         creativeId: card.creative.id,
         action,
-      });
-      setDirection(action === 'approve' ? 1 : action === 'reject_creative' ? -1 : 0);
+      }), departure]);
       setReview(data);
       setNotice({ text: feedback[action], kind: action === 'approve' ? 'success' : 'neutral' });
+      return true;
     } catch (error) {
       const status = error?.response?.status ?? error?.status;
       if (status === 409) {
@@ -126,6 +125,7 @@ export default function App() {
       } else setNotice({ text: 'Couldn’t save your decision.', kind: 'error', retry: action });
       pending.current = false;
       if (status === 409) loadReview();
+      return false;
     } finally {
       pending.current = false;
       setSaving(false);
@@ -165,7 +165,7 @@ export default function App() {
             {review.status === 'not_ready' && <div className="status caught-up"><h2>Preparing creatives</h2><p>Your next ad will appear here when it’s ready.</p><a className="listing" href="#research">View research</a></div>}
             {review.status === 'empty' && <div className="status caught-up"><Check className="success-ink" size={25} aria-hidden="true" /><h2>You’re caught up</h2>{isSampleReview ? <button className="button" onClick={() => window.location.reload()}>Start over</button> : <p>New creatives will appear here when they’re ready.</p>}</div>}
             <div className="card-stage">
-              <AnimatePresence mode="wait" initial={false} custom={direction}>
+              <AnimatePresence mode="wait" initial={false}>
                 {card && <ProductCard key={card.creative.id} card={card} saving={saving} onDecision={decide} />}
               </AnimatePresence>
             </div>
