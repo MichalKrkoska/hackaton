@@ -2,6 +2,7 @@ import { isCatalogHeadline } from "./agents.js";
 import { colorways } from "./colorways.js";
 import { artboardLayers } from "./artboard.js";
 import { renderAdHtml } from "./html-ad.js";
+import { contrastingText, luminance } from "./contrast.js";
 
 const positions = {
   hero: { photo: [64, 176, 952, 696], title: [64, 116], cta: [64, 975] },
@@ -40,21 +41,6 @@ function wrapHeadline(headline, lineLimit) {
     else lines[last] = line;
   }
   return lines;
-}
-
-function luminance(color) {
-  const channels = color.slice(1).match(/../g).map((hex) => {
-    const value = parseInt(hex, 16) / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-}
-
-function contrastingText(foreground, background) {
-  const front = luminance(foreground) + 0.05;
-  const back = luminance(background) + 0.05;
-  if (Math.max(front, back) / Math.min(front, back) >= 4.5) return foreground;
-  return back > 0.229 ? "#000000" : "#ffffff";
 }
 
 function storyCreative(creative) {
@@ -326,11 +312,11 @@ export function presentCreative(creative) {
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" role="img">',
     `<title>${xml(headline)}</title><rect width="1080" height="1080" fill="${background}"/>`,
     `<image href="${xml(creative.imageUrl)}" x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet"/>`,
-    `<text fill="${foreground}" font-family="Georgia, serif" font-size="${layout === "split" ? 43 : 56}">`,
+    `<text fill="${contrastingText(foreground, background)}" font-family="Georgia, serif" font-size="${layout === "split" ? 43 : 56}">`,
     ...lines.map((line, index) => `<tspan x="${tx}" y="${ty + index * 58}">${xml(line)}</tspan>`),
     "</text>",
     `<rect x="${cx}" y="${cy - 52}" width="335" height="66" rx="3" fill="${accent}"/>`,
-    `<text x="${cx + 18}" y="${cy - 10}" font-family="Arial, sans-serif" font-size="25" fill="${foreground}">${xml(cta)}</text>`,
+    `<text x="${cx + 18}" y="${cy - 10}" font-family="Arial, sans-serif" font-size="25" fill="${contrastingText(foreground, accent)}">${xml(cta)}</text>`,
     "</svg>",
   ].join("");
   return { ...creative, svg, width: 1080, height: 1080 };

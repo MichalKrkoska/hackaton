@@ -349,7 +349,7 @@ async function finishDraft(context, state, candidate, draft) {
   completeCreative(candidate, draft, context.makeCreativePreview ? "unavailable" : undefined);
 }
 
-async function generateScene(context, firstRow) {
+async function prepareDraftMedia(context, firstRow) {
   const entity = context.entities.CreativeProduct;
   const candidate = usableCandidates(firstRow.state).find(item => item.sceneDraft &&
     (!item.sceneStartedAt || Date.now() - item.sceneStartedAt >= SCENE_LEASE));
@@ -359,8 +359,13 @@ async function generateScene(context, firstRow) {
   candidate.sceneStartedAt = startedAt;
   if (!(await saveReview(entity, firstRow, firstRow.state))) return true;
   // An interrupted generation falls back to the HTML palette rather than spending credits twice.
-  const image = previousStart || !context.generateCreativeScene ? null :
-    await context.generateCreativeScene(candidate.sceneDraft.design.scenePrompt).then(sceneUrl).catch(() => null);
+  const { design, imageUrl } = candidate.sceneDraft;
+  const [image, cutout] = await Promise.all([
+    !previousStart && design.scenePrompt && context.generateCreativeScene
+      ? context.generateCreativeScene(design.scenePrompt).then(sceneUrl).catch(() => null) : null,
+    !previousStart && design.productTreatment === "cutout" && context.makeProductCutout
+      ? context.makeProductCutout(imageUrl).then(sceneUrl).catch(() => null) : null,
+  ]);
   for (let attempt = 0; attempt < 4; attempt++) {
     const saved = await entity.get(firstRow.id);
     if (!saved) return true;
@@ -368,7 +373,8 @@ async function generateScene(context, firstRow) {
     const pending = usableCandidates(row.state).find(({ id, sceneStartedAt }) =>
       id === candidate.id && sceneStartedAt === startedAt);
     if (!pending?.sceneDraft) return true;
-    const draft = { ...pending.sceneDraft, ...(image ? { sceneImageUrl: image.href } : {}) };
+    const draft = { ...pending.sceneDraft, ...(image ? { sceneImageUrl: image.href } : {}),
+      ...(cutout ? { productCutoutUrl: cutout.href } : {}) };
     delete pending.sceneDraft;
     delete pending.sceneStartedAt;
     await finishDraft(context, row.state, pending, draft);
@@ -400,7 +406,7 @@ export async function advanceProduct(context, productId, knownWeeks) {
     row.revision++;
   }
   if (plan.closed) return;
-  if (await generateScene(context, row)) return true;
+  if (await prepareDraftMedia(context, row)) return true;
   const week = weeks.find((item) => item.week === plan.week);
   if (!week) return;
 
@@ -542,7 +548,8 @@ export async function advanceProduct(context, productId, knownWeeks) {
       imageUrl: candidate.request.payload.product.image.url, design, sourceUrls: template.sources,
       offer: candidate.request.payload.product.price,
     };
-    if (creative?.design.scenePrompt && context.generateCreativeScene) {
+    if (creative && ((design.scenePrompt && context.generateCreativeScene) ||
+        (design.productTreatment === "cutout" && context.makeProductCutout))) {
       candidate.sceneDraft = creative;
     } else if (creative) await finishDraft(context, state, candidate, creative);
     else completeCreative(candidate, null);
@@ -601,6 +608,8 @@ export async function drainJobs(context, { continuous = false } = {}) {
     research,
   ]);
   const failed = results.filter(({ status }) => status === "rejected");
-  if (failed.length) console.error(`Stockroom worker: ${failed.length} product jobs failed`);
+  for (const { reason } of failed) {
+    console.error("Stockroom product job:", reason instanceof Error ? reason.message : "Unknown error");
+  }
   return { status: "processed", worked: results.length, failed: failed.length };
 }

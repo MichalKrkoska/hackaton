@@ -8,6 +8,8 @@ import { advanceProduct, drainJobs, startWeek, syncCatalog } from "../base44/sha
 import { nextReview, recordDecision } from "../base44/shared/creative/review.js";
 import { productRow } from "../base44/shared/creative/store.js";
 import { createPreviewUrl, readPreview } from "../base44/shared/creative/preview.js";
+import { contrastRatio } from "../base44/shared/creative/contrast.js";
+import { maskPlainBackground } from "../base44/shared/creative/alpha-mask.js";
 
 function entity() {
   const rows = new Map();
@@ -88,6 +90,37 @@ test("HTML artwork permits layered type and keeps imagery and content constraine
   ]) {
     assert.equal(readCreative({ ...design, html: htmlLayout + unsafe }).html, undefined);
   }
+});
+
+test("HTML text corrects white-on-white and black-on-black and uses a solid backing over scenery", () => {
+  const design = readCreative({ ...canvas("Look closer"), valueProp: "Original finish", html: htmlLayout
+    .replace("position:absolute;left:8%;top:8%", "background:#fff;color:#fff;position:absolute;left:8%;top:8%")
+    .replace("position:absolute;bottom:12%", "background:rgb(0,0,0);color:black;position:absolute;bottom:12%") });
+  const draft = styleReviewDraft({ design, imageUrl: photo, sceneImageUrl: scenery }, { title: "Original listing" });
+  const { html } = presentCreative(draft);
+  const colors = [...html.matchAll(/class="(ad-copy[^"]*)" style="color:(#[a-f\d]+);[^"]*" data-contrast-background="(#[a-f\d]+)"/g)];
+  assert.equal(colors.length, 3);
+  assert.ok(colors.every(([, , ink, background]) => contrastRatio(ink, background) >= 4.5));
+  assert.deepEqual(colors.map(([, kind, ink, background]) => [kind, ink, background]), [
+    ["ad-copy", "#000000", "#ffffff"], ["ad-copy", "#ffffff", "#000000"],
+    ["ad-copy ad-copy--backed", "#eeeeee", "#111111"],
+  ]);
+});
+
+test("cutouts remove only connected plain background and leave busy photos intact", () => {
+  const size = 80;
+  const data = new Uint8Array(size * size * 4).fill(255);
+  for (let y = 14; y < 66; y++) {
+    for (let x = 17; x < 63; x++) data.set([82, 37, 24, 255], (y * size + x) * 4);
+  }
+  const busy = data.slice();
+  for (let x = 0; x < size; x++) busy.set([x * 3, 60, 120, 255], x * 4);
+  const before = busy.slice();
+  assert.equal(maskPlainBackground(busy, size, size), false);
+  assert.deepEqual(busy, before);
+  assert.equal(maskPlainBackground(data, size, size), true);
+  assert.deepEqual([...data.slice(0, 4)], [255, 255, 255, 0]);
+  assert.deepEqual([...data.slice((40 * size + 40) * 4, (40 * size + 40) * 4 + 4)], [82, 37, 24, 255]);
 });
 
 test("free-form artwork keeps the real photo and supports rotated layers and different fonts", () => {
@@ -268,8 +301,10 @@ test("the creator can request one generated scene and its signed preview keeps t
   const row = entities.CreativeProduct.records().find(({ shopify_id }) => shopify_id === "older");
   row.review = "{}";
   const prompts = [];
+  const cutouts = [];
   context.makeCreativePreview = (draft) => createPreviewUrl(draft, "a".repeat(24), "test-key");
   context.generateCreativeScene = async (prompt) => { prompts.push(prompt); return scenery; };
+  context.makeProductCutout = async (url) => { cutouts.push(url); return "https://assets.example.com/cutout.png"; };
   context.oasis.replies = async (role, ids) => new Map(calls
     .filter(call => call.role === role && ids.has(call.id))
     .map(({ id, payload }) => {
@@ -277,7 +312,7 @@ test("the creator can request one generated scene and its signed preview keeps t
         templateId: payload.templates[0].id, reason: "Fits", concept: "gift", hook: "A gift with history", visualBrief: "Graphic backdrop",
       }] }];
       if (payload.previewReview) return [id, { previewDecision: "accept" }];
-      return [id, { ...canvas("A gift with history"), valueProp: "Original finish", html: htmlLayout,
+      return [id, { ...canvas("A gift with history"), valueProp: "Original finish", html: htmlLayout, productTreatment: "cutout",
         scenePrompt: "Red velvet curtain, wide folds and warm light, empty center" }];
     }));
   for (let i = 0; i < 3; i++) await settle();
@@ -285,6 +320,9 @@ test("the creator can request one generated scene and its signed preview keeps t
   assert.deepEqual(prompts, ["Red velvet curtain, wide folds and warm light, empty center"]);
   assert.equal(first.creative.imageUrl, photo);
   assert.equal(first.creative.sceneImageUrl, scenery);
+  assert.deepEqual(cutouts, [photo]);
+  assert.equal(first.creative.productCutoutUrl, "https://assets.example.com/cutout.png");
+  assert.match(first.creative.html, /class="product-photo"[^>]+https:\/\/assets\.example\.com\/cutout\.png/);
   assert.equal(first.creative.previewStatus, "accepted");
   const signed = calls.find(call => call.payload.previewReview)?.payload.previewReview.url;
   assert.equal(await readPreview(signed, "a".repeat(24), "test-key"), first.creative.html);

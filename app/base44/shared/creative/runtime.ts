@@ -30,6 +30,13 @@ export async function adminContext(request: Request) {
       });
       return url;
     },
+    async makeProductCutout(imageUrl: string) {
+      const { buildProductCutout } = await import("./product-cutout.ts");
+      const file = await buildProductCutout(imageUrl);
+      if (!file) return null;
+      const { file_url } = await client.asServiceRole.integrations.Core.UploadFile({ file });
+      return file_url;
+    },
     fetchTrendingTopics: loadTrendingTopics,
     fetchCatalog: (includeCost = false) => listShopifyCatalog(...shopifyCredentials(), includeCost),
     adPlan: readAdPlan(secrets.get("STOCKGONE_AD_PLAN")),

@@ -21,10 +21,11 @@ function validPhoto(input) {
   return url?.origin === "https://cdn.shopify.com" && !url.username && !url.password;
 }
 
-export async function createPreviewUrl({ design, imageUrl, sceneImageUrl, storyColorway, productTitle, reviewStory, reviewVariation }, appId, secret) {
+export async function createPreviewUrl({ design, imageUrl, sceneImageUrl, productCutoutUrl, storyColorway, productTitle, reviewStory, reviewVariation }, appId, secret) {
   if (!appId || !/^[a-f0-9]{24}$/i.test(appId) || !secret || !validPhoto(imageUrl)) return null;
   const payload = encode(encoder.encode(JSON.stringify({
-    design, imageUrl, sceneImageUrl, storyColorway, productTitle, reviewStory, reviewVariation, expiresAt: Date.now() + TTL,
+    design, imageUrl, sceneImageUrl, productCutoutUrl, storyColorway, productTitle, reviewStory, reviewVariation,
+    expiresAt: Date.now() + TTL,
   })));
   if (payload.length > 10_500) return null;
   const signature = encode(new Uint8Array(await crypto.subtle.sign("HMAC", await signingKey(secret),

@@ -1,3 +1,5 @@
+import { contrastingText } from "./contrast.js";
+
 const tags = new Set(["div", "header", "section", "footer", "h1", "h2", "p", "span", "strong", "em", "small",
   "product-photo", "scene-image"]);
 const textFields = new Set(["headline", "kicker", "valueProp", "cta", "productTitle"]);
@@ -85,21 +87,65 @@ export function sceneUrl(value) {
   return url?.protocol === "https:" && !url.username && !url.password ? url : null;
 }
 
+function solidColor(value) {
+  if (!value) return null;
+  const normalized = value.toLowerCase();
+  if (color.test(normalized)) return normalized;
+  if (/^#[\da-f]{3}$/i.test(normalized)) return "#" + [...normalized.slice(1)].map(digit => digit.repeat(2)).join("");
+  if (normalized === "black") return "#000000";
+  if (normalized === "white") return "#ffffff";
+  const rgb = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*1(?:\.0+)?)?\s*\)$/.exec(normalized);
+  return rgb && rgb.slice(1).every(channel => Number(channel) <= 255)
+    ? "#" + rgb.slice(1).map(channel => Number(channel).toString(16).padStart(2, "0")).join("") : null;
+}
+
+function renderCopy(markup, design, productTitle, foreground, background) {
+  const stack = [];
+  const tokens = [];
+  for (const [part] of markup.matchAll(/<[^>]+>|[^<]+/g)) {
+    const opened = part.match(openTag);
+    if (opened) {
+      const rules = (opened[2] ?? "").split(";").filter(Boolean).map(rule => rule.split(":").map(value => value.trim()));
+      stack.push({ name: opened[1], rules, index: tokens.length });
+      tokens.push(part);
+    } else if (part.startsWith("</")) {
+      stack.pop();
+      tokens.push(part);
+    } else {
+      const field = /^\{\{(\w+)\}\}$/.exec(part)?.[1];
+      const value = field === "productTitle" ? productTitle : design[field];
+      if (!value) continue;
+      for (const { name, rules, index } of stack) {
+        const visible = rules.filter(([key]) => !["opacity", "filter", "mix-blend-mode"].includes(key));
+        tokens[index] = `<${name}${visible.length ? ` style="${visible.map(rule => rule.join(":")).join(";")}"` : ""}>`;
+      }
+      const local = stack.at(-1).rules.findLast(([key]) => key === "background" || key === "background-color");
+      const back = solidColor(local?.[1]);
+      const front = stack.findLast(item => item.rules.some(([key]) => key === "color"))
+        ?.rules.findLast(([key]) => key === "color");
+      const ink = contrastingText(solidColor(front?.[1]) ?? foreground, back ?? background);
+      tokens.push(`<span class="ad-copy${back ? "" : " ad-copy--backed"}" style="color:${ink};` +
+        `${back ? "" : `background-color:${background}`}" data-contrast-background="${back ?? background}">${escape(value)}</span>`);
+    }
+  }
+  return tokens.join("");
+}
+
 export function renderAdHtml(creative) {
   const { design, productTitle } = creative;
   const markup = readHtmlAd(design.html);
   const product = sceneUrl(creative.imageUrl);
   const scene = sceneUrl(creative.sceneImageUrl);
+  const cutout = design.productTreatment === "cutout" ? sceneUrl(creative.productCutoutUrl) : null;
   if (!markup || product?.origin !== "https://cdn.shopify.com") return null;
-  const origins = [product.origin, ...(scene ? [scene.origin] : [])];
-  const body = markup
-    .replace(/<product-photo(?: style="([^"]*)")?><\/product-photo>/g, (_, style = "") =>
-      `<img class="product-photo" style="${escape(style)}" alt="${escape(productTitle)}" src="${escape(product.href)}">`)
-    .replace(/<scene-image(?: style="([^"]*)")?><\/scene-image>/g, (_, style = "") =>
-      scene ? `<img class="scene-image" style="${escape(style)}" alt="" src="${escape(scene.href)}">` : "")
-    .replace(/\{\{(\w+)\}\}/g, (_, field) => escape(field === "productTitle" ? productTitle : design[field] ?? ""));
+  const origins = [...new Set([product.origin, scene?.origin, cutout?.origin].filter(Boolean))];
   const background = color.test(design.background) ? design.background : "#202020";
   const foreground = color.test(design.foreground) ? design.foreground : "#ffffff";
+  const body = renderCopy(markup, design, productTitle, foreground, background)
+    .replace(/<product-photo(?: style="([^"]*)")?><\/product-photo>/g, (_, style = "") =>
+      `<img class="product-photo" style="${escape(style)}" alt="${escape(productTitle)}" src="${escape((cutout ?? product).href)}">`)
+    .replace(/<scene-image(?: style="([^"]*)")?><\/scene-image>/g, (_, style = "") =>
+      scene ? `<img class="scene-image" style="${escape(style)}" alt="" src="${escape(scene.href)}">` : "");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${origins.join(" ")}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer"><title>${escape(design.headline)}</title>
@@ -108,5 +154,6 @@ body{display:grid;place-items:center;background:${background};color:${foreground
 main{width:min(100vw,56.25vh);aspect-ratio:9/16;position:relative;isolation:isolate;overflow:hidden;container-type:inline-size}
 h1,h2,p{margin:0}.product-photo,.scene-image{display:block;width:100%;height:100%}
 .product-photo{object-fit:contain!important}.scene-image{object-fit:cover}
+.ad-copy{text-shadow:none}.ad-copy--backed{padding:0 .12em .06em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 </style></head><body><main>${body}</main></body></html>`;
 }
