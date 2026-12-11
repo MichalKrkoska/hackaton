@@ -190,8 +190,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid currentColor; outline
 .listing { display: inline-flex; align-items: center; gap: .25rem; color: inherit; font-size: .8125rem; font-weight: 650; text-decoration: none; text-underline-offset: 3px; }
 .listing:hover { text-decoration: underline; }
 .research-empty { display: flex; align-items: center; gap: .75rem; padding: 1.25rem 0; border-top: 1px solid var(--color-line); color: var(--color-muted); font-size: .875rem; }
-.research-hook { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem .75rem; padding-block: .75rem; border-top: 1px solid var(--color-line); }
-.research-hook strong { font: 700 1.05rem var(--font-display); }
 .reference { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .8125rem; padding: .875rem 0; border-top: 1px solid var(--color-line); }
 .reference h3 { margin: .25rem 0; font: 700 1rem var(--font-display); }
 .reference p { color: var(--color-muted); font-size: .8125rem; }

@@ -8,7 +8,6 @@ export function safeHttps(value) {
     return null;
   }
 }
-
 export function money(amount, currency, options) {
   if (!Number.isFinite(Number(amount)) || amount == null || !currency) return null;
   try {
@@ -49,11 +48,4 @@ export function renderCreative(svg, imageUrl) {
     return createElement(node.localName, props, ...Array.from(node.childNodes, render));
   }
   return render(root, 0);
-}
-
-export function selectedReferences(references, creative) {
-  const exact = references.find(reference => reference.id === creative?.templateId);
-  const sources = new Set(creative?.sourceUrls ?? []);
-  const related = references.filter(reference => reference.sources.some(source => sources.has(source)));
-  return [...new Set([exact, ...related, ...references].filter(Boolean))];
 }

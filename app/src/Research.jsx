@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowUpRight, Image, ScanSearch } from 'lucide-react';
-import { safeHttps, selectedReferences } from './creative';
+import { safeHttps } from './creative';
 
 const labels = { idle: 'Awaiting first run', queued: 'Queued', running: 'Researching', completed: 'Completed', failed: 'Run failed' };
 const sourceLibrary = [
@@ -100,13 +100,16 @@ function ReferenceAd({ ad }) {
   );
 }
 
-export default function Research({ research, creative }) {
+export default function Research({ research }) {
   const error = research.status === 'error';
   const loading = research.status === 'running';
   const checked = research.checkedAt && Number.isFinite(Date.parse(research.checkedAt))
     ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(research.checkedAt))
     : null;
-  const references = selectedReferences(research.references ?? [], creative);
+  const references = (research.references ?? []).flatMap(reference => {
+    const ads = reference.ads?.filter(ad => ad.popularity) ?? [];
+    return ads.length ? [{ ...reference, ads }] : [];
+  });
   const leads = research.leads ?? [];
 
   return (
@@ -128,7 +131,6 @@ export default function Research({ research, creative }) {
         <div className="source-library" aria-label="Research sources">
           {sourceLibrary.map(([name, href]) => <a key={href} href={href} target="_blank" rel="noreferrer" className="listing">{name} <ArrowUpRight size={13} aria-hidden="true" /></a>)}
         </div>
-        {creative?.design?.headline && references.length > 0 && <div className="research-hook"><span>Current creative</span><strong>{creative.design.headline}</strong></div>}
         {references.length ? references.map(reference => (
           <article className="reference" key={reference.id}>
             <div>
@@ -138,16 +140,9 @@ export default function Research({ research, creative }) {
               {reference.signal && <p className="research-signal">{reference.signal}</p>}
               {reference.pattern && <p>{reference.pattern}</p>}
             </div>
-            {reference.ads?.length > 0 ? (
-              <div className="reference-ads">
-                {reference.ads.map(ad => <ReferenceAd key={ad.sourceUrl} ad={ad} />)}
-              </div>
-            ) : <div className="reference-sources">
-              {reference.sources.map(source => {
-                const href = safeHttps(source);
-                return href && <a key={href} href={href} target="_blank" rel="noreferrer" className="listing">{sourceLabel(href)} <ArrowUpRight size={14} aria-hidden="true" /></a>;
-              })}
-            </div>}
+            <div className="reference-ads">
+              {reference.ads.map(ad => <ReferenceAd key={ad.sourceUrl} ad={ad} />)}
+            </div>
           </article>
         )) : (
           <div className="research-empty">

@@ -155,7 +155,7 @@ export default function App() {
         </div>
       </header>
       <main className="deck">
-        {screen === 'research' ? <Research research={research} creative={card?.creative} /> : (
+        {screen === 'research' ? <Research research={research} /> : (
           <section className="review" aria-labelledby="review-heading">
             <h1 id="review-heading" className="sr-only">Review</h1>
             {review.status === 'loading' && <div className="status" role="status">Loading your queue…</div>}

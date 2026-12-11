@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readTemplates } from "../base44/shared/creative/agents.js";
 import { oasisClient } from "../base44/shared/creative/oasis.js";
 import { parseTrendingTopics } from "../base44/shared/creative/trending-topics.js";
-import { presentCreative } from "../base44/shared/creative/visual.js";
+import { presentCreative, styleReviewDraft } from "../base44/shared/creative/visual.js";
 import { advanceProduct, drainJobs, startWeek, syncCatalog } from "../base44/shared/creative/pipeline.js";
 import { nextReview, recordDecision } from "../base44/shared/creative/review.js";
 import { productRow } from "../base44/shared/creative/store.js";
@@ -64,6 +64,16 @@ const canvas = (headline) => ({
   layout: "hero", background: "#111111", foreground: "#eeeeee", accent: "#888888", style: "simple",
 });
 const photo = "https://cdn.shopify.com/example.jpg";
+
+test("a catalog headline becomes a first-glance Story hook without changing the photo", () => {
+  const draft = { imageUrl: photo, design: canvas("Louis Vuitton Neverfull MM, Beige Clair") };
+  const styled = styleReviewDraft(draft, { title: "Louis Vuitton Neverfull MM, Beige Clair (LY795)" });
+  assert.equal(styled.design.headline, "Never been one to pack light.");
+  const rendered = presentCreative(styled);
+  assert.equal(rendered.imageUrl, draft.imageUrl);
+  assert.match(rendered.svg, /viewBox="0 0 1080 1920"/);
+  assert.ok(rendered.svg.indexOf("Never been one to") < rendered.svg.indexOf("<image"));
+});
 const product = (id, days) => ({
   id, title: id, stock: 1, image: { url: photo }, createdAt: new Date(Date.now() - days * 86_400_000).toISOString(),
   price: { amount: "400.00", currencyCode: "USD" },

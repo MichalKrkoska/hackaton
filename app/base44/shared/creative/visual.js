@@ -1,3 +1,5 @@
+import { isCatalogHeadline } from "./agents.js";
+
 const positions = {
   hero: { photo: [64, 176, 952, 696], title: [64, 116], cta: [64, 975] },
   split: { photo: [435, 52, 595, 976], title: [54, 300], cta: [54, 825] },
@@ -70,7 +72,50 @@ function storyCreative(creative) {
 }
 
 export function styleReviewDraft(creative, product) {
-  return { ...creative, productTitle: product.title, reviewStory: true };
+  const { design } = creative;
+  const title = product.title;
+  return {
+    ...creative, productTitle: title, reviewStory: "hook-first",
+    design: isCatalogHeadline(design.headline, title) ? { ...design, headline: draftHook(title) } : design,
+  };
+}
+
+function draftHook(title) {
+  if (/\bneverfull\b/i.test(title)) return "Never been one to pack light.";
+  if (/\bclutch\b/i.test(title)) return "The outfit was missing one thing.";
+  if (/\bthree-in-one\b|\b3-piece\b/i.test(title)) return "Look what comes with it.";
+  if (/\bbracelet\b/i.test(title)) return "The detail they’ll notice.";
+  if (/\bcrossbody\b/i.test(title)) return "Go out hands-free.";
+  if (/\btote\b/i.test(title)) return "For days that need a little more.";
+  return "Take a closer look.";
+}
+
+function hookFirstStory(creative) {
+  const { headline, cta, background, foreground, layout } = creative.design;
+  const ink = contrastingText(foreground, background);
+  const header = luminance(background) > 0.35 ? "#30241f" : "#eaded0";
+  const headerInk = contrastingText("#fff8e9", header);
+  const inset = layout === "editorial" ? 92 : 58;
+  const lines = wrapHeadline(headline, 21);
+  const fontSize = Math.min(126, Math.floor(1630 / Math.max(...lines.map((line) => line.length), 1)),
+    lines.length > 2 ? 78 : 126);
+  const name = creative.productTitle.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  const label = name.length > 58 ? name.slice(0, 57).trimEnd() + "…" : name;
+  const svg = [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" role="img">',
+    `<title>${xml(headline)}</title><rect width="1080" height="1920" fill="${background}"/>`,
+    `<rect width="1080" height="645" fill="${header}"/>`,
+    `<text fill="${headerInk}" font-family="Georgia, serif" font-size="${fontSize}">`,
+    ...lines.map((line, index) => `<tspan x="76" y="${336 + index * (fontSize + 14)}">${xml(line)}</tspan>`),
+    "</text>",
+    `<image href="${xml(creative.imageUrl)}" x="${inset}" y="594" width="${1080 - 2 * inset}" height="950" preserveAspectRatio="xMidYMid meet"/>`,
+    `<text x="76" y="1586" fill="${ink}" font-family="Arial, sans-serif" font-size="${Math.min(43, Math.floor(1530 / Math.max(label.length, 1)))}">${xml(label)}</text>`,
+    `<rect x="76" y="1647" width="928" height="2" fill="${ink}"/>`,
+    `<text x="76" y="1732" fill="${ink}" font-family="Arial, sans-serif" font-size="51">${xml(cta)}</text>`,
+    `<text x="946" y="1732" fill="${ink}" font-family="Arial, sans-serif" font-size="55">→</text>`,
+    "</svg>",
+  ].join("");
+  return { ...creative, svg, width: 1080, height: 1920 };
 }
 
 function reviewStoryboard(creative) {
@@ -95,6 +140,7 @@ function reviewStoryboard(creative) {
 }
 
 export function presentCreative(creative) {
+  if (creative.reviewStory === "hook-first") return hookFirstStory(creative);
   if (creative.reviewStory) return reviewStoryboard(creative);
   if (creative.productTitle) return storyCreative(creative);
   const { layout, headline, cta, background, foreground, accent } = creative.design;
