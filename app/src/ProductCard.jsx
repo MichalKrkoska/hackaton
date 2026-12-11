@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Check, ImageOff, Instagram, MoveHorizontal, Shield, X } from 'lucide-react';
+import { ArrowUpRight, Check, Facebook, ImageOff, Instagram, Shield, X } from 'lucide-react';
 import { motion, useIsPresent, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
 import { money, renderCreative, safeHttps } from './creative';
 
 const exitCard = (direction) => ({ x: direction * 210, opacity: 0 });
+const placementIcons = new Map([['instagram', Instagram], ['facebook', Facebook]]);
 const actions = {
   reject_creative: { label: 'Reject ad', icon: X, button: 'button' },
   hide_product: { label: 'Keep product', icon: Shield, button: 'button button--quiet' },
@@ -82,7 +83,6 @@ export default function ProductCard({ card, saving, onDecision }) {
           {listing && <a className="listing" href={listing} target="_blank" rel="noreferrer">View listing <ArrowUpRight size={14} aria-hidden="true" /></a>}
         </div>
         <div className="review-stage">
-          <p className="preview-placement"><Instagram size={15} aria-hidden="true" /> Instagram Stories preview</p>
           <motion.div
             className="creative"
             aria-label="Ad creative"
@@ -105,7 +105,7 @@ export default function ProductCard({ card, saving, onDecision }) {
             <div className="story-screen" style={{ '--story-backdrop': storyBackdrop }}>
               <div className="story-top">
                 <span className="story-progress" aria-hidden="true" />
-                <span>Sponsored</span>
+                <span className="story-sponsor"><Instagram size={15} aria-hidden="true" /> Sponsored</span>
               </div>
               <div className="story-art">
                 {asset || <span className="no-image"><ImageOff aria-hidden="true" /> Creative unavailable</span>}
@@ -119,9 +119,19 @@ export default function ProductCard({ card, saving, onDecision }) {
               <Check size={20} />{actions.approve.label}
             </motion.span>
           </motion.div>
-          <p className="swipe-instruction"><MoveHorizontal size={16} aria-hidden="true" /> Drag the phone left or right</p>
           {budget && adPlan.placements?.length > 0 && <p className="ad-plan">
-            Proposed · {adPlan.placements.join(' + ')} · <strong>{budget} total budget</strong>
+            <span className="ad-placements">
+              {adPlan.placements.map((name, index) => {
+                const Icon = placementIcons.get(name.trim().toLowerCase());
+                return <span className="ad-placement" key={name}>
+                  {index > 0 && <span className="placement-separator">+</span>}
+                  {Icon && <Icon size={15} aria-hidden="true" />}
+                  {name}
+                </span>;
+              })}
+            </span>
+            <span aria-hidden="true">·</span>
+            <strong>{budget} total budget</strong>
           </p>}
           <div className="decisions" aria-label="Ad decisions">
             {Object.entries(actions).map(([action, { label, icon: Icon, button }]) => (
