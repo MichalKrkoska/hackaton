@@ -16,6 +16,12 @@ const reviewPositions = {
   split: { photo: [45, 530, 990, 1000], title: [78, 285], size: 92 },
   editorial: { photo: [75, 250, 930, 990], title: [78, 1380], size: 100 },
 };
+const photoPlacements = [
+  { x: 58, y: 594, width: 964, height: 880, align: "xMidYMid" },
+  { x: 54, y: 210, width: 850, height: 940, align: "xMinYMid" },
+  { x: 220, y: 535, width: 805, height: 940, align: "xMaxYMid" },
+];
+const layoutPlacement = { hero: 0, editorial: 1, split: 2 };
 
 function xml(value) {
   return String(value).replace(/[&<>"']/g, (character) =>
@@ -85,8 +91,12 @@ export function styleReviewDraft(creative, product, state = {}) {
   const headline = bland || seen.has(design.headline.toLowerCase())
     ? options.find(option => !seen.has(option.toLowerCase())) ?? design.headline
     : design.headline;
+  const previous = rejected.at(-1)?.reviewVariation;
+  const preferred = layoutPlacement[design.layout] ?? 0;
+  const reviewVariation = Number.isInteger(previous) ? (previous + 1) % photoPlacements.length
+    : (preferred + rejected.length) % photoPlacements.length;
   return {
-    ...creative, productTitle: title, reviewStory: "swipe-v2", reviewVariation: rejected.length % 3,
+    ...creative, productTitle: title, reviewStory: "swipe-v3", reviewVariation,
     storyColorway: selectColorway(title, design.colorway, rejected),
     design: { ...design, headline, valueProp: design.valueProp || draftValueProp(title) },
   };
@@ -149,6 +159,9 @@ function hookFirstStory(creative) {
   const hookY = variation === 1 ? 1288 : 336;
   const productPhotoY = variation === 1 ? 200 : 594;
   const photoHeight = variation === 1 ? 950 : 880;
+  const photo = creative.reviewStory === "swipe-v3" ? photoPlacements[variation]
+    : { x: inset, y: productPhotoY, width: 1080 - 2 * inset,
+      height: creative.reviewStory === "swipe-v2" ? photoHeight : 950, align: "xMidYMid" };
   const lines = wrapHeadline(headline, 21);
   const fontSize = Math.min(126, Math.floor(1630 / Math.max(...lines.map((line) => line.length), 1)),
     lines.length > 2 ? 78 : 126);
@@ -158,11 +171,13 @@ function hookFirstStory(creative) {
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" role="img">',
     `<title>${xml(headline)}</title><rect width="1080" height="1920" fill="${background}"/>`,
     `<rect y="${variation === 1 ? 1040 : 0}" width="1080" height="${variation === 1 ? 700 : 645}" fill="${header}"/>`,
+    ...(palette && creative.reviewStory === "swipe-v3" && variation === 2
+      ? [`<rect x="75" y="614" width="78" height="840" fill="${palette.accent}"/>`] : []),
     ...(palette ? [`<rect x="76" y="${variation === 1 ? 1160 : 181}" width="104" height="9" fill="${palette.accent}"/>`] : []),
     `<text fill="${headerInk}" font-family="Georgia, serif" font-size="${fontSize}">`,
     ...lines.map((line, index) => `<tspan x="76" y="${hookY + index * (fontSize + 14)}">${xml(line)}</tspan>`),
     "</text>",
-    `<image href="${xml(creative.imageUrl)}" x="${inset}" y="${productPhotoY}" width="${1080 - 2 * inset}" height="${creative.reviewStory === "swipe-v2" ? photoHeight : 950}" preserveAspectRatio="xMidYMid meet"/>`,
+    `<image href="${xml(creative.imageUrl)}" x="${photo.x}" y="${photo.y}" width="${photo.width}" height="${photo.height}" preserveAspectRatio="${photo.align} meet"/>`,
     ...(creative.design.valueProp ? [
       `<text x="76" y="${variation === 1 ? 1545 : 1530}" fill="${variation === 1 ? headerInk : ink}" font-family="Arial, sans-serif" font-size="${Math.min(46, Math.floor(1580 / creative.design.valueProp.length))}">${xml(creative.design.valueProp)}</text>`,
     ] : []),
@@ -197,7 +212,7 @@ function reviewStoryboard(creative) {
 }
 
 export function presentCreative(creative) {
-  if (creative.reviewStory === "hook-first" || creative.reviewStory === "swipe-v2") return hookFirstStory(creative);
+  if (["hook-first", "swipe-v2", "swipe-v3"].includes(creative.reviewStory)) return hookFirstStory(creative);
   if (creative.reviewStory) return reviewStoryboard(creative);
   if (creative.productTitle) return storyCreative(creative);
   const { layout, headline, cta, background, foreground, accent } = creative.design;

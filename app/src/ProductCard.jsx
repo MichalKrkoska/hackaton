@@ -7,6 +7,7 @@ const exitCard = (direction) => ({ x: direction * 210, opacity: 0 });
 const placementIcons = new Map([['instagram', Instagram], ['facebook', Facebook]]);
 const placementLogos = new Map(['meta', 'pinterest', 'tiktok'].map(name => [name, `/platforms/${name}.svg`]));
 const defaultPlacements = ['Instagram', 'Facebook'];
+const defaultBudget = { amount: '40', currencyCode: 'USD' };
 const actions = {
   reject_creative: { label: 'Reject ad', icon: X, button: 'button' },
   hide_product: { label: 'Keep product', icon: Shield, button: 'button button--quiet' },
@@ -44,7 +45,8 @@ export default function ProductCard({ card, saving, onDecision }) {
     : null;
   const gross = money(grossAmount, price.currencyCode, wholeMoney);
   const profitTone = grossAmount > -.5 && grossAmount < .5 ? undefined : grossAmount > 0 ? 'gain' : 'loss';
-  const budget = money(adPlan?.budget?.amount, adPlan?.budget?.currencyCode, { minimumFractionDigits: 0 });
+  const plannedBudget = adPlan?.budget ?? defaultBudget;
+  const budget = money(plannedBudget.amount, plannedBudget.currencyCode, { minimumFractionDigits: 0 });
   const placements = adPlan?.placements?.length ? adPlan.placements : defaultPlacements;
   const asset = useMemo(() => renderCreative(creative.svg, creative.imageUrl), [creative.svg, creative.imageUrl]);
   const listing = safeHttps(product.url);
@@ -144,7 +146,7 @@ export default function ProductCard({ card, saving, onDecision }) {
             </span>
             {budget && <>
               <span aria-hidden="true">·</span>
-              <strong>{budget} total budget</strong>
+              <strong>{budget} proposed budget</strong>
             </>}
           </p>
           <div className="decisions" aria-label="Ad decisions">

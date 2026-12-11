@@ -80,11 +80,14 @@ test("a rejected headline changes both the hook and product placement", () => {
   const item = { title: "Louis Vuitton Neverfull MM, Beige Clair (LY795)" };
   const first = styleReviewDraft(draft, item);
   const second = styleReviewDraft(draft, item, { plan: { reviewId: "review" },
-    votes: [{ action: "reject_creative", reviewId: "review", headline: first.design.headline }] });
+    votes: [{ action: "reject_creative", reviewId: "review", headline: first.design.headline, reviewVariation: first.reviewVariation }] });
   assert.equal(second.design.headline, "Bring the extra layer.");
   assert.equal(second.design.valueProp, "Room for daily essentials");
   assert.match(presentCreative(first).svg, /<image [^>]*y="594"/);
-  assert.match(presentCreative(second).svg, /<image [^>]*y="200"/);
+  assert.match(presentCreative(second).svg, /<image [^>]*x="54" y="210"/);
+  const third = styleReviewDraft({ ...draft, design: { ...draft.design, layout: "editorial" } }, item,
+    { plan: { reviewId: "review" }, votes: [{ action: "reject_creative", reviewId: "review", reviewVariation: second.reviewVariation }] });
+  assert.match(presentCreative(third).svg, /<image [^>]*x="220" y="535"/);
 });
 
 test("rejections explore unused colorways while preserving the original photo", () => {
