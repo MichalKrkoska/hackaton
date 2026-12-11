@@ -20,7 +20,7 @@ export default function App() {
     } catch (error) {
       if (id !== activeRequest.current) return;
       const status = error?.response?.status ?? error?.status;
-      const message = status === 503 ? 'The Shopify catalog has not been connected yet.' : 'Could not load the Shopify catalog.';
+      const message = status === 503 ? 'Connect Shopify to load inventory.' : 'Couldn’t load inventory.';
       setState({ status: status === 401 ? 'signin' : 'error', products: [], message });
     }
   }, []);
@@ -49,33 +49,36 @@ export default function App() {
   const product = state.products[index];
 
   return (
-    <main className="shell">
+    <div className="shell">
       <header className="top">
-        <div className="wordmark">Stockroom<span>.</span></div>
-        <span className="store">When I Am demo</span>
+        <div className="top-inner">
+          <span className="wordmark">StockGone</span>
+          <button className="button button--inverse" onClick={refresh} disabled={state.status === 'loading'}>
+            <RefreshCw size={16} aria-hidden="true" /> Refresh
+          </button>
+        </div>
       </header>
-      <section className="deck" aria-labelledby="deck-heading">
+      <main className="deck" aria-labelledby="deck-heading">
         <div className="deck-heading">
           <div>
             <h1 id="deck-heading">Aging inventory</h1>
-            <p>In stock · Oldest first</p>
+            {state.status === 'ready' && <p>{count} in stock · Oldest first</p>}
           </div>
-          <button className="refresh" onClick={refresh} disabled={state.status === 'loading'}><RefreshCw size={16} /> Refresh</button>
+          {product && <span className="position" role="status">{index + 1} of {count}</span>}
         </div>
-        {state.status === 'loading' && <div className="status" role="status">Loading Shopify catalog…</div>}
-        {state.status === 'signin' && <div className="status"><p>Sign in to see the catalog.</p><button onClick={() => base44.auth.redirectToLogin(window.location.href)}>Sign in</button></div>}
-        {state.status === 'error' && <div className="status" role="alert"><p>{state.message}</p><button onClick={refresh}>Retry</button></div>}
+        {state.status === 'loading' && <div className="status" role="status">Loading inventory…</div>}
+        {state.status === 'signin' && <div className="status"><p>Sign in to view inventory.</p><button className="button button--primary" onClick={() => base44.auth.redirectToLogin(window.location.href)}>Sign in</button></div>}
+        {state.status === 'error' && <div className="status" role="alert"><p>{state.message}</p><button className="button button--primary" onClick={refresh}>Retry</button></div>}
         {state.status === 'ready' && !product && <div className="status" role="status">No in-stock products.</div>}
         {product && <>
           <ProductCard key={product.id} product={product} onAdvance={() => advance(1)} />
           <nav className="navigation" aria-label="Product cards">
-            <button className="previous" onClick={() => advance(-1)} disabled={count < 2}><ArrowLeft size={17} /> Previous</button>
-            <span role="status" aria-live="polite">{index + 1} / {count}</span>
-            <button className="next" onClick={() => advance(1)} disabled={count < 2}>Next <ArrowRight size={17} /></button>
+            <button className="button" onClick={() => advance(-1)} disabled={count < 2}><ArrowLeft size={17} aria-hidden="true" /> Previous</button>
+            <button className="button button--primary" onClick={() => advance(1)} disabled={count < 2}>Next <ArrowRight size={17} aria-hidden="true" /></button>
           </nav>
           {count > 1 && <p className="hint">Swipe on the card or use the arrow keys.</p>}
         </>}
-      </section>
-    </main>
+      </main>
+    </div>
   );
 }

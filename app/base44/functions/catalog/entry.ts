@@ -8,7 +8,7 @@ export default async function catalog(request: Request): Promise<Response> {
   }
 
   const user = await createClientFromRequest(request).auth.me().catch(() => null);
-  if (!user) return Response.json({ error: 'Sign in to open the stockroom.' }, { status: 401 });
+  if (!user) return Response.json({ error: 'Sign in to view inventory.' }, { status: 401 });
 
   const clientId = secrets.get('SHOPIFY_CLIENT_ID');
   const clientSecret = secrets.get('SHOPIFY_CLIENT_SECRET');

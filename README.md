@@ -1,8 +1,10 @@
-# Hackathon build brief · Turn stuck inventory into ads
+# StockGone · Hackathon build brief
 
 **Pitch** — “This bag has been sitting for 160 days. Here’s the ad we’d run to sell it, and how much cash you could get back.”
 
 We’re building for resellers with cash tied up in stock. They may happily sell a slow-moving item at cost to free up money for the next buy. When I Am is the potential pilot customer. The demo uses our Shopify copy of its luxury resale store. The product should work for other resellers too.
+
+Implementation starts in [app/](app/). Use the [StockGone brand and interface guide](app/BRAND.md) for new screens.
 
 ## What we’re shipping
 

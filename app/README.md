@@ -1,6 +1,6 @@
-# Stockroom
+# StockGone
 
-A Base44 app that reads the When I Am demo catalog through the read-only **Stockroom Catalog** Shopify app. Open the [deployed deck](https://stockroom-90b2d99a.base44.app/) or the [Base44 dashboard](https://app.base44.com/apps/6b1c414cc56d64fa90b2d99a/editor/workspace/overview) with access to Michal’s Base44 workspace.
+A Base44 app for reviewing slow-moving inventory. The existing read-only Shopify catalog connection supplies the products. Open the [deployed deck](https://stockroom-90b2d99a.base44.app/) or the [Base44 dashboard](https://app.base44.com/apps/6b1c414cc56d64fa90b2d99a/editor/workspace/overview) with access to Michal’s Base44 workspace.
 
 ## Work from a checkout
 
@@ -13,7 +13,11 @@ npx base44 link
 npx base44 dev --remote
 ```
 
-If the CLI needs a login, run `npx base44 login`. When linking, select the existing **Stockroom** app, ID `6b1c414cc56d64fa90b2d99a`. The remote dev command runs the local frontend against the linked app’s deployed backend. Deploy shared changes with `npx base44 deploy --build -y`.
+If the CLI needs a login, run `npx base44 login`. When linking, select the existing **StockGone** app, ID `6b1c414cc56d64fa90b2d99a`. The remote dev command runs the local frontend against the linked app’s deployed backend. Deploy shared changes with `npx base44 deploy --build -y`.
+
+## Design
+
+Read the [StockGone brand and interface guide](BRAND.md) before adding or changing screens.
 
 ## Oasis integration point
 

@@ -8,6 +8,7 @@ export default function ProductCard({ product, onAdvance }) {
   const price = new Intl.NumberFormat(undefined, {
     style: 'currency',
     currency: product.price.currencyCode,
+    currencyDisplay: 'narrowSymbol',
   }).format(Number(product.price.amount));
 
   function finishSwipe(event) {
@@ -33,16 +34,18 @@ export default function ProductCard({ product, onAdvance }) {
       <div className="product-image">
         {product.image && !imageFailed
           ? <img src={product.image.url} alt={product.image.altText || product.title} draggable={false} onError={() => setImageFailed(true)} />
-          : <span className="no-image"><ImageOff size={23} /> No product photo</span>}
+          : <span className="no-image"><ImageOff size={23} aria-hidden="true" /> No product photo</span>}
       </div>
       <div className="product-details">
-        <dl>
+        <div className="product-label">
+          <h2>{product.title}</h2>
+          <a className="listing" href={product.url} target="_blank" rel="noreferrer">View listing <ArrowUpRight size={15} aria-hidden="true" /></a>
+        </div>
+        <dl className="product-facts">
           <div><dt>Catalog age</dt><dd>{age} {age === 1 ? 'day' : 'days'}</dd></div>
+          <div><dt>Current price</dt><dd>{product.hasPriceRange ? 'From ' : ''}{price} <span className="currency">{product.price.currencyCode}</span></dd></div>
           <div><dt>In stock</dt><dd>{product.stock}</dd></div>
         </dl>
-        <h2>{product.title}</h2>
-        <p className="price">{product.hasPriceRange ? 'From ' : ''}{price}</p>
-        <a className="listing" href={product.url} target="_blank" rel="noreferrer">View listing <ArrowUpRight size={15} /></a>
       </div>
     </article>
   );
