@@ -231,6 +231,7 @@ function creatorJob(row, week, candidate, candidates) {
     payload: {
       product: productForCreative(row.product), brand: week.brand, preferences: week.preferences, template,
       variant: candidate.variant,
+      matchReason: candidate.reason,
       visualDirection: candidate.direction ?? (candidate.variant === 0
         ? "Use the most suitable presentation for the template."
         : "Make this materially different. Change the photo placement, hierarchy and copy angle."),
@@ -346,6 +347,7 @@ export async function advanceProduct(context, productId, knownWeeks) {
     candidate.status = design ? "ready" : "failed";
     if (design) candidate.creative = {
       id: candidate.id, week: week.week, templateId: candidate.templateId, template: template.name,
+      productTitle: candidate.request.payload.product.title,
       imageUrl: candidate.request.payload.product.image.url, design, sourceUrls: template.sources,
       offer: candidate.request.payload.product.price,
     };

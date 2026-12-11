@@ -3,6 +3,11 @@ const positions = {
   split: { photo: [435, 52, 595, 976], title: [54, 300], cta: [54, 825] },
   editorial: { photo: [155, 55, 770, 680], title: [130, 844], cta: [130, 1000] },
 };
+const storyPositions = {
+  hero: { photo: [60, 288, 960, 1040], title: [70, 1410], size: 82 },
+  split: { photo: [102, 525, 876, 930], title: [72, 305], size: 72 },
+  editorial: { photo: [154, 325, 772, 925], title: [120, 1370], size: 78 },
+};
 
 function xml(value) {
   return String(value).replace(/[&<>"']/g, (character) =>
@@ -10,13 +15,7 @@ function xml(value) {
   );
 }
 
-export function presentCreative(creative) {
-  const { layout, headline, cta, background, foreground, accent } = creative.design;
-  const position = positions[layout];
-  const [x, y, width, height] = position.photo;
-  const [tx, ty] = position.title;
-  const [cx, cy] = position.cta;
-  const lineLimit = layout === "split" ? 15 : 36;
+function wrapHeadline(headline, lineLimit) {
   const lines = [""];
   for (const word of headline.trim().split(/\s+/)) {
     const last = lines.length - 1;
@@ -24,6 +23,56 @@ export function presentCreative(creative) {
     if (line.length > lineLimit && lines[last]) lines.push(word);
     else lines[last] = line;
   }
+  return lines;
+}
+
+function luminance(color) {
+  const channels = color.slice(1).match(/../g).map((hex) => {
+    const value = parseInt(hex, 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function contrastingText(foreground, background) {
+  const front = luminance(foreground) + 0.05;
+  const back = luminance(background) + 0.05;
+  if (Math.max(front, back) / Math.min(front, back) >= 4.5) return foreground;
+  return back > 0.229 ? "#000000" : "#ffffff";
+}
+
+function storyCreative(creative) {
+  const { layout, headline, cta, background, foreground, accent } = creative.design;
+  const ink = contrastingText(foreground, background);
+  const { photo: [x, y, width, height], title: [tx, ty], size } = storyPositions[layout];
+  const lines = wrapHeadline(headline, 23);
+  const fontSize = Math.min(size, Math.floor(1480 / Math.max(...lines.map((line) => line.length), 1)));
+  const name = creative.productTitle.length > 52 ? creative.productTitle.slice(0, 51).trimEnd() + "…" : creative.productTitle;
+  const svg = [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" role="img">',
+    `<title>${xml(headline)}</title><rect width="1080" height="1920" fill="${background}"/>`,
+    `<rect x="72" y="189" width="76" height="5" fill="${accent}"/>`,
+    `<text x="72" y="240" fill="${ink}" font-family="Arial, sans-serif" font-size="${Math.min(29, Math.floor(1320 / name.length))}">${xml(name)}</text>`,
+    `<image href="${xml(creative.imageUrl)}" x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet"/>`,
+    `<text fill="${ink}" font-family="Georgia, serif" font-size="${fontSize}">`,
+    ...lines.map((line, index) => `<tspan x="${tx}" y="${ty + index * (fontSize + 12)}">${xml(line)}</tspan>`),
+    "</text>",
+    `<rect x="72" y="1668" width="380" height="86" rx="3" fill="${ink}"/>`,
+    `<text x="101" y="1724" fill="${background}" font-family="Arial, sans-serif" font-size="${Math.min(33, Math.floor(550 / cta.length))}">${xml(cta)}</text>`,
+    "</svg>",
+  ].join("");
+  return { ...creative, svg, width: 1080, height: 1920 };
+}
+
+export function presentCreative(creative) {
+  if (creative.productTitle) return storyCreative(creative);
+  const { layout, headline, cta, background, foreground, accent } = creative.design;
+  const position = positions[layout];
+  const [x, y, width, height] = position.photo;
+  const [tx, ty] = position.title;
+  const [cx, cy] = position.cta;
+  const lineLimit = layout === "split" ? 15 : 36;
+  const lines = wrapHeadline(headline, lineLimit);
   // Shopify's original photo is referenced directly. The frontend can mount the SVG inline or use the visual fields.
   const svg = [
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" role="img">',

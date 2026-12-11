@@ -95,6 +95,7 @@ test("oldest product first, original photo, reload, rejection, rematch and opt-o
   assert.equal(first.product.unitCost.amount, "300.00");
   assert.ok(calls.filter(({ payload }) => payload.product).every(({ payload }) => !("unitCost" in payload.product)));
   assert.equal(first.creative.imageUrl, photo);
+  assert.match(first.creative.svg, /viewBox="0 0 1080 1920"/);
   assert.match(first.creative.svg, /&amp; original/);
   assert.equal((await nextReview(context)).reviewId, first.reviewId);
 
@@ -260,6 +261,7 @@ test("research is stored in the trend library before matching", async () => {
   const match = calls.find(({ role }) => role === "matchmaker");
   assert.deepEqual(match.payload.templates.map(({ id }) => id), trends.map(({ trend_key }) => trend_key));
   assert.equal(match.payload.templates[0].ads, undefined);
+  assert.equal(calls.find(({ role }) => role === "creator").payload.matchReason, "Fits");
 });
 
 test("new patterns require an ad with a listing, an image, a caption and a popularity signal", () => {

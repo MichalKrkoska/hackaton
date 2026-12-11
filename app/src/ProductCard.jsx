@@ -114,7 +114,7 @@ export default function ProductCard({ card, saving, onDecision }) {
                 <span className="story-progress" aria-hidden="true" />
                 <span className="story-sponsor"><Instagram size={15} aria-hidden="true" /> Sponsored</span>
               </div>
-              <div className="story-art">
+              <div className="story-art" data-portrait={creative.height > creative.width || undefined}>
                 {asset || <span className="no-image"><ImageOff aria-hidden="true" /> Creative unavailable</span>}
               </div>
               <span className="phone-home" aria-hidden="true" />
