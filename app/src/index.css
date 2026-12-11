@@ -121,7 +121,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid currentColor; outline
 .agent-platforms img, .agent-platforms svg { display: block; width: clamp(.75rem, 3.1vw, 1rem); height: auto; }
 .workflow-links { display: block; width: 100%; height: clamp(2.75rem, 8vw, 4.125rem); margin: .5rem 0; overflow: visible; }
 .workflow-links path { fill: none; stroke: var(--color-line-inverse); stroke-width: 1; }
-.handoff-dot { fill: var(--color-ink); }
+.handoff-dot { fill: var(--color-accent); stroke: var(--color-success-ink); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .agent-grid .agent-role:nth-child(1) .agent-avatar { animation-delay: -1.3s; }
 .agent-grid .agent-role:nth-child(2) .agent-avatar { animation-delay: -2.6s; }
 .agent-grid .agent-role:nth-child(3) .agent-avatar { animation-delay: -3.9s; }
@@ -131,8 +131,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid currentColor; outline
 .scout-status { display:grid; gap:.125rem; }
 .scout-status { position: relative; padding-left: .875rem; }
 .scout-status strong { font-size: .875rem; }
-.run-pulse { position: absolute; top: .375rem; left: 0; width: .375rem; height: .375rem; border-radius: 50%; background: var(--color-ink); animation: pulse 1.25s infinite alternate; }
-@keyframes pulse { from { opacity: 1; } to { opacity: .25; } }
+.run-pulse { position: absolute; top: .3125rem; left: 0; width: .5rem; height: .5rem; border: 1px solid var(--color-success-ink); border-radius: 50%; background: var(--color-accent); animation: pulse 1.25s ease-in-out infinite alternate; }
+@keyframes pulse { to { transform: scale(.8); } }
 @media (prefers-reduced-motion: reduce) {
   .agent-avatar, .run-pulse { animation: none; }
   .handoff-dot { display: none; }
