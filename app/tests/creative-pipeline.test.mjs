@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readTemplates } from "../base44/shared/creative/agents.js";
 import { oasisClient } from "../base44/shared/creative/oasis.js";
+import { parseTrendingTopics } from "../base44/shared/creative/trending-topics.js";
 import { advanceProduct, drainJobs, startWeek, syncCatalog } from "../base44/shared/creative/pipeline.js";
 import { nextReview, recordDecision } from "../base44/shared/creative/review.js";
 import { productRow } from "../base44/shared/creative/store.js";
@@ -75,6 +76,10 @@ async function fixture() {
     entities,
     fetchCatalog: async () => catalog,
     fetchBrand: async () => ({ theme: "Test theme" }),
+    fetchTrendingTopics: async () => parseTrendingTopics(
+      "<rss><channel><title>Feed</title><item><title>Sports &amp; fashion</title>" +
+      "<pubDate>Fri, 11 Dec 2026 12:00:00 -0800</pubDate></item></channel></rss>"
+    ),
     oasis: {
       configured: true,
       start(role, id, payload) { calls.push({ role, id, payload }); },
@@ -332,6 +337,7 @@ test("continuous mode asks Oasis to browse again when the hourly search is due",
   assert.match(searches[1].payload.sources.tiktok, /creativecenter/);
   assert.deepEqual(searches[1].payload.inventory, { inStockCount: 2, exampleTitles: ["older", "newer"] });
   assert.equal(searches[1].payload.brand.theme, "Test theme");
+  assert.deepEqual(searches[1].payload.trendingTopics, [{ topic: "Sports & fashion", startedAt: "2026-12-11T20:00:00.000Z" }]);
   assert.equal(Object.hasOwn(searches[1].payload, "observations"), false);
   assert.equal(entities.CreativeTrend.records().length, 2);
 });

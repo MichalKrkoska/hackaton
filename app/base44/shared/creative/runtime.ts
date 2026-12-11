@@ -3,6 +3,7 @@ import { createClientFromRequest } from "npm:@base44/sdk@0.8.65";
 import { listShopifyCatalog, loadShopifyBrand } from "../shopify-catalog.ts";
 import { oasisClient } from "./oasis.js";
 import { ReviewError } from "./review.js";
+import { loadTrendingTopics } from "./trending-topics.js";
 
 export async function adminContext(request: Request) {
   const client = createClientFromRequest(request);
@@ -20,6 +21,7 @@ export async function adminContext(request: Request) {
   return {
     entities: client.asServiceRole.entities,
     oasis: oasisClient((name: string) => secrets.get(name)),
+    fetchTrendingTopics: loadTrendingTopics,
     fetchCatalog: (includeCost = false) => listShopifyCatalog(...shopifyCredentials(), includeCost),
     adPlan: readAdPlan(secrets.get("STOCKGONE_AD_PLAN")),
     async fetchBrand() {

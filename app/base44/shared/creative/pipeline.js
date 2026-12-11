@@ -20,7 +20,8 @@ function job(payload) {
 }
 
 function hasRankedResearchRequest(week) {
-  return week?.request?.payload?.requireHookEvidence === true;
+  const payload = week?.request?.payload;
+  return payload?.requireHookEvidence === true && Array.isArray(payload.trendingTopics);
 }
 
 async function runJobs(oasis, role, jobs, timeout = JOB_TIMEOUT) {
@@ -120,16 +121,17 @@ export async function startWeek(context, rows) {
     }] : []).slice(0, 4);
   if (!gaps.length && !existing?.request && existing?.nextProbeAt > now) return { status: existing.status, week };
 
-  const [templates, brand] = await Promise.all([
+  const [templates, brand, trendingTopics] = await Promise.all([
     recentTrends(CreativeTrend),
     context.fetchBrand(),
+    context.fetchTrendingTopics?.() ?? [],
   ]);
   const preferences = preferenceSummary(products);
   const inventory = {
     inStockCount: inStock.length,
     exampleTitles: rankProducts(inStock).slice(0, 20).map(({ product }) => product.title),
   };
-  const request = job(researchInput(brand, preferences, inventory, templates, gaps));
+  const request = job(researchInput(brand, preferences, inventory, templates, gaps, trendingTopics));
   const research = JSON.stringify({
     brand, preferences, request, nextProbeAt: now + RESEARCH_INTERVAL,
     templates: existing?.templates,
