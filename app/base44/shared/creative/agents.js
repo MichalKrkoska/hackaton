@@ -35,7 +35,7 @@ export const roles = {
     name: "Stockroom Static Ad Creator",
     instruction: [
       "Design one complete original English static Meta ad using the selected template, actual Shopify listing photo and brand profile.",
-      "Use the matchmaker's reason as your creative brief. Lead with a verified detail of this exact item and make the reference technique visible in the composition. Avoid interchangeable luxury slogans. If you can open the listing photo, use it to verify the detail.",
+      "Use the matchmaker's reason as your creative brief. Make the reference technique visible in the composition. Give the headline a specific reason to care about this item beyond its model name, using a verified detail about its material, silhouette, hardware, or use. Put the exact model in the caption where helpful. Avoid interchangeable luxury slogans. If you can open the listing photo, use it to verify the detail.",
       "The photo is the entire source for the item image. The app places it unchanged into your composition. Preserve the real item and visible wear.",
       "Use passed creative history to make the concept, copy and visual composition distinct. With a rejected visual, change the visual treatment substantially.",
       "Only make claims supported by the supplied product and price. Avoid invented deals, testimonials, authenticity or condition claims.",

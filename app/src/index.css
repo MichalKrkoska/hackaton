@@ -90,6 +90,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid currentColor; outline
 .story-top { position: absolute; z-index: 1; top: .875rem; inset-inline: .75rem; display: grid; gap: .5rem; font-size: .625rem; font-weight: 600; }
 .story-progress { height: 2px; border-radius: 2px; background: linear-gradient(90deg, #fff 60%, #fff5 60%); }
 .story-sponsor { display: flex; align-items: center; gap: .375rem; }
+.story-screen:has(.story-art[data-portrait]) .story-sponsor { width: max-content; padding: .1875rem .375rem; border-radius: .25rem; background: #151515bf; }
 .story-art { width: 100%; aspect-ratio: 1; display: grid; place-items: center; }
 .story-art > svg { display: block; width: 100%; height: 100%; }
 .story-art[data-portrait] { position: absolute; inset: 0; aspect-ratio: auto; }
