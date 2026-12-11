@@ -91,6 +91,7 @@ export function styleReviewDraft(creative, product, state = {}) {
 }
 
 function alternativeHooks(title) {
+  if (/\bboston\b.*\bcrossbody\b/i.test(title)) return ["One strap. No juggling.", "Keep a hand free for coffee."];
   if (/\bcrossbody\b/i.test(title)) return ["Your hands have plans.", "One strap. Both hands free."];
   if (/\bbracelet\b/i.test(title)) return ["Let your wrist do the talking.", "Give the gift box competition."];
   if (/\bclutch\b/i.test(title)) return ["Small bag. Big night.", "Let the bag make the entrance."];
