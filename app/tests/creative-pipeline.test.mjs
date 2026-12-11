@@ -86,6 +86,23 @@ test("a rejected headline changes both the hook and product placement", () => {
   assert.match(presentCreative(first).svg, /<image [^>]*y="594"/);
   assert.match(presentCreative(second).svg, /<image [^>]*y="200"/);
 });
+
+test("rejections explore unused colorways while preserving the original photo", () => {
+  const draft = { imageUrl: photo, design: { ...canvas("A winter wardrobe staple"), colorway: "ruby" } };
+  const item = { title: "Vintage leather clutch" };
+  const plan = { reviewId: "review" };
+  const votes = [];
+  const fills = [];
+  for (const expected of ["ruby", "cobalt", "jade", "plum", "saffron"]) {
+    const styled = styleReviewDraft(draft, item, { plan, votes });
+    assert.equal(styled.storyColorway, expected);
+    const rendered = presentCreative(styled);
+    assert.equal(rendered.imageUrl, photo);
+    fills.push(rendered.svg.match(/<rect width="1080" height="1920" fill="([^"]+)"/)[1]);
+    votes.push({ action: "reject_creative", reviewId: "review", headline: styled.design.headline, colorway: expected });
+  }
+  assert.equal(new Set(fills).size, 5);
+});
 const product = (id, days) => ({
   id, title: id, stock: 1, image: { url: photo }, createdAt: new Date(Date.now() - days * 86_400_000).toISOString(),
   price: { amount: "400.00", currencyCode: "USD" },

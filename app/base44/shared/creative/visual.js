@@ -1,4 +1,5 @@
 import { isCatalogHeadline } from "./agents.js";
+import { colorways } from "./colorways.js";
 
 const positions = {
   hero: { photo: [64, 176, 952, 696], title: [64, 116], cta: [64, 975] },
@@ -86,8 +87,20 @@ export function styleReviewDraft(creative, product, state = {}) {
     : design.headline;
   return {
     ...creative, productTitle: title, reviewStory: "swipe-v2", reviewVariation: rejected.length % 3,
+    storyColorway: selectColorway(title, design.colorway, rejected),
     design: { ...design, headline, valueProp: design.valueProp || draftValueProp(title) },
   };
+}
+
+function selectColorway(title, preferred, rejected) {
+  const options = Object.keys(colorways);
+  const seed = Array.from(title).reduce((sum, letter) => sum + letter.codePointAt(0), 0);
+  const first = options.includes(preferred) ? options.indexOf(preferred) : seed % options.length;
+  const start = (first + rejected.length) % options.length;
+  const sequence = [...options.slice(start), ...options.slice(0, start)];
+  const used = new Set(rejected.map(({ colorway }) => colorway));
+  return sequence.find(option => !used.has(option)) ??
+    sequence.find(option => option !== rejected.at(-1)?.colorway) ?? sequence[0];
 }
 
 function alternativeHooks(title) {
@@ -124,11 +137,13 @@ function draftHook(title) {
 }
 
 function hookFirstStory(creative) {
-  const { headline, cta, background, foreground, layout } = creative.design;
+  const { headline, cta, foreground, layout } = creative.design;
+  const palette = colorways[creative.storyColorway];
+  const background = palette?.ground ?? creative.design.background;
   const ink = contrastingText(foreground, background);
   const variation = creative.reviewVariation;
-  const header = variation === 1 ? "#e8d6bd" : variation === 2 ? "#20382f"
-    : luminance(background) > 0.35 ? "#30241f" : "#eaded0";
+  const header = palette?.panel ?? (variation === 1 ? "#e8d6bd" : variation === 2 ? "#20382f"
+    : luminance(background) > 0.35 ? "#30241f" : "#eaded0");
   const headerInk = contrastingText("#fff8e9", header);
   const inset = variation === 1 ? 120 : variation === 2 ? 30 : layout === "editorial" ? 92 : 58;
   const hookY = variation === 1 ? 1288 : 336;
@@ -143,6 +158,7 @@ function hookFirstStory(creative) {
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" role="img">',
     `<title>${xml(headline)}</title><rect width="1080" height="1920" fill="${background}"/>`,
     `<rect y="${variation === 1 ? 1040 : 0}" width="1080" height="${variation === 1 ? 700 : 645}" fill="${header}"/>`,
+    ...(palette ? [`<rect x="76" y="${variation === 1 ? 1160 : 181}" width="104" height="9" fill="${palette.accent}"/>`] : []),
     `<text fill="${headerInk}" font-family="Georgia, serif" font-size="${fontSize}">`,
     ...lines.map((line, index) => `<tspan x="76" y="${hookY + index * (fontSize + 14)}">${xml(line)}</tspan>`),
     "</text>",
@@ -150,7 +166,7 @@ function hookFirstStory(creative) {
     ...(creative.design.valueProp ? [
       `<text x="76" y="${variation === 1 ? 1545 : 1530}" fill="${variation === 1 ? headerInk : ink}" font-family="Arial, sans-serif" font-size="${Math.min(46, Math.floor(1580 / creative.design.valueProp.length))}">${xml(creative.design.valueProp)}</text>`,
     ] : []),
-    `<text x="76" y="1586" fill="${ink}" font-family="Arial, sans-serif" font-size="${Math.min(43, Math.floor(1530 / Math.max(label.length, 1)))}">${xml(label)}</text>`,
+    `<text x="76" y="1586" fill="${palette && variation === 1 ? headerInk : ink}" font-family="Arial, sans-serif" font-size="${Math.min(43, Math.floor(1530 / Math.max(label.length, 1)))}">${xml(label)}</text>`,
     `<rect x="76" y="1647" width="928" height="2" fill="${variation === 1 ? headerInk : ink}"/>`,
     `<text x="76" y="1732" fill="${variation === 1 ? headerInk : ink}" font-family="Arial, sans-serif" font-size="51">${xml(cta)}</text>`,
     `<text x="946" y="1732" fill="${variation === 1 ? headerInk : ink}" font-family="Arial, sans-serif" font-size="55">→</text>`,

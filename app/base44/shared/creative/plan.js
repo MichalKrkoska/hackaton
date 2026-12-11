@@ -67,6 +67,7 @@ export function decide(state, creative, action, now, triageEnabled = false) {
     action, reviewId: plan.reviewId, creativeId: creative.id, templateId: creative.templateId,
     layout: creative.design.layout, style: creative.design.style,
     headline: creative.design.headline, at: now,
+    ...(creative.storyColorway ? { colorway: creative.storyColorway } : {}),
   };
   const next = { ...state, plan, votes: [...(state.votes ?? []).slice(-79), vote] };
   if (action === "hide_product") {

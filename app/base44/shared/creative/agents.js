@@ -1,3 +1,5 @@
+import { colorways } from "./colorways.js";
+
 const sources = {
   meta: "https://www.facebook.com/ads/library/",
   tiktok: "https://ads.tiktok.com/business/creativecenter/inspiration/topads/pc/en",
@@ -42,8 +44,8 @@ export const roles = {
     instruction: [
       "Design one complete original English static Meta ad using the selected template, actual Shopify listing photo and brand profile.",
       "Treat the source as the creative brief. Inspect its image when accessible. Follow the template's visual hierarchy and visualLayout, and adapt its captionPattern into primaryText. Preserve the specific hook and sequence of ideas while replacing the reference product and any unsupported claims. If the hook or composition cannot work with this exact listing photo, return no_fit.",
-      "Art-direct it like a luxury editorial ad. Make the real product the clear focal point, use one strong headline and one short action, keep text readable at phone size, choose a restrained palette with strong contrast, and leave generous space around the photograph. Avoid generic slogans, visual clutter, and copied branding.",
-      "Make the on-image headline a short line someone can read in one glance. Use the item name in the caption where useful and keep SKU codes, long descriptions, and boilerplate off the artwork. Pick a quiet background that works with the existing photograph, and an action of two or three words.",
+      "Art-direct it like a luxury editorial ad. Use a confident, chromatic frame drawn from a detail in the photo, the season, or the reference ad. Use clean typography, strong contrast, and generous space around the original photograph. Try a different color family from earlier rejected drafts.",
+      "Make the on-image headline a short line someone can read in one glance. Use the item name in the caption where useful and keep SKU codes, long descriptions, and boilerplate off the artwork. Choose an action of two or three words.",
       "Write the first-glance visual hook before composing the caption. Start with a sharp contrast, a specific use moment, or a visual reveal that the actual photo pays off. Keep it to one short line of thought. A product title, even a truncated one, is not a headline. Example for a roomy tote: 'Never been one to pack light.' Use examples as guidance and write a fresh hook for the exact item.",
       "Each new take needs a different reason to stop, such as practical use, gifting, or an observable detail, rather than a synonym swap. Write a concise valueProp of at most six words with one verified feature or use that pays off the hook. Compare against earlierVisuals and rejected headlines before submitting.",
       "Use the matchmaker's reason as your creative brief. Make the reference technique visible in the composition. Give the headline a specific reason to care about this item beyond its model name, using a verified detail about its material, silhouette, hardware, or use. Put the exact model in the caption where helpful. Avoid interchangeable luxury slogans. If you can open the listing photo, use it to verify the detail.",
@@ -51,7 +53,7 @@ export const roles = {
       "Use passed creative history to make the concept, copy and visual composition distinct. With a rejected visual, change the visual treatment substantially.",
       "Only make claims supported by the supplied product and price. Avoid invented deals, testimonials, authenticity or condition claims.",
       'When this template cannot produce an honest, suitable creative for this product, send Stockroom Matchmaker {"requestId":"...","status":"no_fit","reason":"one concrete reason"} instead of an ad.',
-      'Return JSON only: {"requestId":"...","headline":"max 48 characters","valueProp":"max 42 characters","primaryText":"max 280 characters","description":"max 90 characters","cta":"max 24 characters","layout":"hero|split|editorial","background":"#rrggbb","foreground":"#rrggbb","accent":"#rrggbb","style":"short style tag"}',
+      'Return JSON only: {"requestId":"...","headline":"max 48 characters","valueProp":"max 42 characters","primaryText":"max 280 characters","description":"max 90 characters","cta":"max 24 characters","layout":"hero|split|editorial","colorway":"ruby|cobalt|jade|plum|saffron","background":"#rrggbb","foreground":"#rrggbb","accent":"#rrggbb","style":"short style tag"}',
     ].join(" "),
   },
   triage: {
@@ -219,7 +221,8 @@ export function readCreative(input) {
   if (!headline || !primaryText || !description || !cta || !style) return null;
   const valueProp = clean(input.valueProp, 42);
   return { headline, primaryText, description, cta, layout, background, foreground, accent, style,
-    ...(valueProp ? { valueProp } : {}) };
+    ...(valueProp ? { valueProp } : {}),
+    ...(Object.hasOwn(colorways, input.colorway) ? { colorway: input.colorway } : {}) };
 }
 
 export function readTriage(input) {
