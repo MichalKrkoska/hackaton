@@ -9,8 +9,23 @@ export function parseTrendingTopics(xml) {
     return [{
       topic: title.trim().replace(/&(amp|lt|gt|quot|apos);/g, (_, name) => XML_ENTITIES[name]),
       startedAt: new Date(startedAt).toISOString(),
+      searchVolume: Number(item.match(/<ht:approx_traffic>([\d,]+)\+?<\/ht:approx_traffic>/)?.[1]?.replace(/,/g, "")) || 0,
     }];
   });
+}
+
+export async function saveTrendingTopics(entity, topics, observedAt = new Date().toISOString()) {
+  const rows = topics.filter(({ searchVolume }) => searchVolume > 0).map(({ topic, startedAt, searchVolume }) => ({
+    lead_key: `google-us:${topic.toLowerCase()}`,
+    kind: "search",
+    topic,
+    signal: `${searchVolume.toLocaleString("en-US")}+ estimated US searches`,
+    signal_value: searchVolume,
+    source_url: `https://trends.google.com/trending?geo=US&query=${encodeURIComponent(topic)}`,
+    started_at: startedAt,
+    last_seen: observedAt,
+  }));
+  if (rows.length) await entity.upsert([...new Map(rows.map((row) => [row.lead_key, row])).values()], { key: "lead_key" });
 }
 
 export async function loadTrendingTopics() {

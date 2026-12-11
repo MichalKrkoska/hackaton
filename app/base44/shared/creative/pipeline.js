@@ -3,6 +3,7 @@ import { applyTriage, fillCandidates, finishIfExhausted, preferenceSummary, reje
 import { eligible, rankProducts } from "./recommender.js";
 import { compareAndSet, listRows, productRow, saveReview, weekRow } from "./store.js";
 import { recentTrends, saveTrends } from "./trends.js";
+import { saveTrendingTopics } from "./trending-topics.js";
 
 const JOB_TIMEOUT = 12 * 60_000;
 const RESEARCH_TIMEOUT = 20 * 60_000;
@@ -21,7 +22,7 @@ function job(payload) {
 
 function hasRankedResearchRequest(week) {
   const payload = week?.request?.payload;
-  return payload?.requireHookEvidence === true && payload.trendingTopicMarket === "US";
+  return payload?.requireHookEvidence === true && payload.trendingTopicMarket === "US" && Array.isArray(payload.campaignLeads);
 }
 
 async function runJobs(oasis, role, jobs, timeout = JOB_TIMEOUT) {
@@ -126,12 +127,28 @@ export async function startWeek(context, rows) {
     context.fetchBrand(),
     context.fetchTrendingTopics?.() ?? [],
   ]);
+  if (context.entities.CreativeResearchLead && trendingTopics.length) {
+    await saveTrendingTopics(context.entities.CreativeResearchLead, trendingTopics).catch((error) => {
+      console.error("Could not save Google Trends leads:", error);
+    });
+  }
+  const storedLeads = context.entities.CreativeResearchLead;
+  const cutoff = (days) => new Date(now - days * 86_400_000).toISOString();
+  const [liveTopics, campaignLeads] = storedLeads ? await Promise.all([
+    storedLeads.filter({ kind: "search", last_seen: { $gte: cutoff(1) } }, "-signal_value", 15).catch(() => []),
+    storedLeads.filter({ kind: "campaign", last_seen: { $gte: cutoff(7) } }, "-last_seen", 5).catch(() => []),
+  ]) : [[], []];
   const preferences = preferenceSummary(products);
   const inventory = {
     inStockCount: inStock.length,
     exampleTitles: rankProducts(inStock).slice(0, 20).map(({ product }) => product.title),
   };
-  const request = job(researchInput(brand, preferences, inventory, templates, gaps, trendingTopics));
+  const request = job(researchInput(brand, preferences, inventory, templates, gaps, {
+    trendingTopics: liveTopics.length ? liveTopics.map((lead) => ({
+      topic: lead.topic, startedAt: lead.started_at, searchVolume: lead.signal_value,
+    })) : trendingTopics,
+    campaignLeads: campaignLeads.map((lead) => ({ topic: lead.topic, evidence: lead.signal, source: lead.source_url })),
+  }));
   const research = JSON.stringify({
     brand, preferences, request, nextProbeAt: now + RESEARCH_INTERVAL,
     templates: existing?.templates,

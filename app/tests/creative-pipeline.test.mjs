@@ -78,7 +78,7 @@ async function fixture() {
     fetchBrand: async () => ({ theme: "Test theme" }),
     fetchTrendingTopics: async () => parseTrendingTopics(
       "<rss><channel><title>Feed</title><item><title>Sports &amp; fashion</title>" +
-      "<pubDate>Fri, 11 Dec 2026 12:00:00 -0800</pubDate></item></channel></rss>"
+      "<ht:approx_traffic>2,000+</ht:approx_traffic><pubDate>Fri, 11 Dec 2026 12:00:00 -0800</pubDate></item></channel></rss>"
     ),
     oasis: {
       configured: true,
@@ -337,7 +337,8 @@ test("continuous mode asks Oasis to browse again when the hourly search is due",
   assert.match(searches[1].payload.sources.tiktok, /creativecenter/);
   assert.deepEqual(searches[1].payload.inventory, { inStockCount: 2, exampleTitles: ["older", "newer"] });
   assert.equal(searches[1].payload.brand.theme, "Test theme");
-  assert.deepEqual(searches[1].payload.trendingTopics, [{ topic: "Sports & fashion", startedAt: "2026-12-11T20:00:00.000Z" }]);
+  assert.deepEqual(searches[1].payload.trendingTopics,
+    [{ topic: "Sports & fashion", startedAt: "2026-12-11T20:00:00.000Z", searchVolume: 2000 }]);
   assert.equal(Object.hasOwn(searches[1].payload, "observations"), false);
   assert.equal(entities.CreativeTrend.records().length, 2);
 });

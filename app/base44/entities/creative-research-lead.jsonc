@@ -1,0 +1,16 @@
+{
+  "name": "CreativeResearchLead",
+  "type": "object",
+  "properties": {
+    "lead_key": { "type": "string" },
+    "kind": { "type": "string", "enum": ["search", "campaign"] },
+    "topic": { "type": "string" },
+    "signal": { "type": "string" },
+    "source_url": { "type": "string" },
+    "signal_value": { "type": "number" },
+    "started_at": { "type": "string", "format": "date-time" },
+    "last_seen": { "type": "string", "format": "date-time" }
+  },
+  "required": ["lead_key", "kind", "topic", "signal", "source_url", "signal_value", "started_at", "last_seen"],
+  "rls": { "read": false, "create": false, "update": false, "delete": false }
+}

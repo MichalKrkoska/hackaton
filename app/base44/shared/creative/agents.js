@@ -14,6 +14,7 @@ export const roles = {
       "Start with TikTok Creative Center Top Ads for popularity and Meta Ad Library for comparable static ads. Look for luxury resale, fashion and accessories over the latest available time range. Use Pinterest Trends for supporting topic context.",
       "Discover before selecting. Scan ranked creatives sorted by click-through rate where available and use trending topics to seed searches for timely angles. Compare at least five ads in the cohort, then shortlist the few clearest hooks. Prefer click-through comparisons to reach alone when both are available. A trending topic suggests what to search for; qualify only from the actual ad's performance evidence.",
       "The supplied trendingTopics are recent US searches from Google Trends. Use only relevant topics as search leads. Open TikTok Top Ads and try the most recent time window, static format where available, and a consistent market and objective. If you cannot see a usable comparison there, use public Meta Ad Library listings with comparable reach evidence. Keep sources separate when comparing performance.",
+      "Use any supplied campaignLeads as source-backed inspiration for hooks. An organic video view count provides a discovery clue. Use actual comparable ad performance to qualify a static template.",
       "Find actual recent static ads in the top 20 percent of a source ranking or a measured comparison of at least five ads in the same market and format. Measure up to seven days, ending within the last seven days. Return the comparison source, cohort, dates, rank and sample size. Skip examples with only an isolated reach count. Look for timely hooks tied to events, recurring jokes, or other ideas people recognize right now, as shown by the actual ads.",
       "Use the strongest actual ad as the first reference. Describe its visual hierarchy and choose the closest supported layout. Write a captionPattern that keeps the specific source hook and sentence structure, with [item] replacing the advertised product. Keep any timely framing that makes the creative recognizable. Use original wording in the adaptation where needed and avoid carrying over competitors' offers, claims, logos, or images.",
       "Quote the short opening exactly as it appears at the start of the caption or as visible text in the image. Explain the specific creative device and what makes this opening worth stopping for. Favor a recognizable event with an unexpected product tie-in, a concrete reveal, a proof point, or a sharp comparison. Skip product descriptions, generic luxury slogans, holiday mentions without a twist, and discount-only hooks. If swapping in any product leaves the idea intact, keep searching.",
@@ -66,11 +67,12 @@ export function agentPrompt(role, requestId, payload) {
     JSON.stringify({ requestId, ...payload });
 }
 
-export function researchInput(brand, preferences, inventory, library = [], matchmakerRequests = [], trendingTopics = []) {
+export function researchInput(brand, preferences, inventory, library = [], matchmakerRequests = [], discovery = {}) {
   const existingPatterns = library.map(({ id, name, sources }) => ({ id, name, sources }));
   return {
     brand, preferences, inventory, sources, existingPatterns, matchmakerRequests,
-    trendingTopics, trendingTopicMarket: "US", requireHookEvidence: true,
+    trendingTopics: discovery.trendingTopics ?? [], campaignLeads: discovery.campaignLeads ?? [],
+    trendingTopicMarket: "US", requireHookEvidence: true,
   };
 }
 
