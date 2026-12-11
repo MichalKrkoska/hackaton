@@ -24,7 +24,7 @@ function AgentAvatar({ name, image, task, platforms, icon: Icon, className = '' 
     <figure className={`agent-role ${className}`}>
       <figcaption>{name}</figcaption>
       <img className="agent-avatar" src={`/oasis/${image}.png`} alt="" width="512" height="512" />
-      <p className="agent-task">{task}</p>
+      {task && <p className="agent-task">{task}</p>}
       {platforms && (
         <div className="agent-platforms">
           {platforms.map(platform => (
@@ -40,7 +40,7 @@ function AgentAvatar({ name, image, task, platforms, icon: Icon, className = '' 
 function AgentWorkflow({ running }) {
   return (
     <section className="agent-workflow" aria-label="Researcher, Matchmaker, and Creator report to the Orchestrator">
-      <AgentAvatar name="Orchestrator" image="dwight" task="Coordinates the agents" className="agent-lead" />
+      <AgentAvatar name="Orchestrator" image="dwight" className="agent-lead" />
       <svg className="workflow-links" viewBox="0 0 600 67" preserveAspectRatio="none" aria-hidden="true">
         {handoffPaths.map((path, index) => (
           <g key={path}>
