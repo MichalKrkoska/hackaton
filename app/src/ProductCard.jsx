@@ -30,11 +30,18 @@ export default function ProductCard({ card, saving, onDecision }) {
   const days = Math.floor((Date.now() - Date.parse(product.createdAt)) / 86_400_000);
   const age = Number.isFinite(days) ? Math.max(0, days) : null;
   const price = product.price;
-  const cash = money(price.amount, price.currencyCode, { minimumFractionDigits: 0 });
+  const wholeMoney = {
+    maximumFractionDigits: 0,
+    currencyDisplay: price.currencyCode === 'USD' ? 'narrowSymbol' : 'symbol',
+    signDisplay: 'negative',
+  };
+  const cash = money(price.amount, price.currencyCode, wholeMoney);
   const cost = product.unitCost;
-  const gross = !product.hasPriceRange && cost?.currencyCode === price.currencyCode && cost.amount != null
-    ? money(Number(price.amount) - Number(cost.amount), price.currencyCode, { maximumFractionDigits: 0 })
+  const grossAmount = !product.hasPriceRange && cost?.currencyCode === price.currencyCode && cost.amount != null
+    ? Number(price.amount) - Number(cost.amount)
     : null;
+  const gross = money(grossAmount, price.currencyCode, wholeMoney);
+  const profitTone = grossAmount > -.5 && grossAmount < .5 ? undefined : grossAmount > 0 ? 'gain' : 'loss';
   const budget = money(adPlan?.budget?.amount, adPlan?.budget?.currencyCode, { minimumFractionDigits: 0 });
   const asset = useMemo(() => renderCreative(creative.svg, creative.imageUrl), [creative.svg, creative.imageUrl]);
   const listing = safeHttps(product.url);
@@ -68,14 +75,14 @@ export default function ProductCard({ card, saving, onDecision }) {
         <div className="review-details">
           <div className="product-label">
             <h2 id="product-title">{product.title}</h2>
-            <p>{age !== null && `${age} ${age === 1 ? 'day' : 'days'} listed · `}{product.stock} in stock</p>
+            <p>{age !== null && <><span className="listing-age">{age} {age === 1 ? 'day' : 'days'} listed</span> · </>}{product.stock} in stock</p>
           </div>
           <dl className="review-finances">
             {cash && <div className="cash">
               <dt>Cash freed up</dt>
               <dd>{product.hasPriceRange ? <small>From </small> : null}{cash}</dd>
             </div>}
-            {gross && <div className="profit">
+            {gross && <div className="profit" data-tone={profitTone}>
               <dt>Gross profit</dt>
               <dd>≈ {gross}</dd>
             </div>}

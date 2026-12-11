@@ -15,7 +15,8 @@ Use the tokens at the top of [`src/index.css`](src/index.css) in every new scree
 | `--color-line` | `#C8C8C8` | Light borders and secondary controls |
 | `--color-accent` | `#42D982` | Logo arrow, approval button, right-swipe label, and active research indicators. Use ink text on this fill. |
 | `--color-accent-hover` | `#37C977` | Hover on the approval button |
-| `--color-success-ink` | `#12633A` | Success text and icons on white, and the approval button border |
+| `--color-success-ink` | `#12633A` | Positive gross profit, approval icons on white, and the approval button border |
+| `--color-attention-ink` | `#A12626` | Listing age, negative gross profit, and error icons |
 
 Set headings, the wordmark, and prominent figures in **Space Grotesk**. Use **Inter** for labels, body text, and controls. Both fonts ship with the app. Use tabular figures when values update in place. Favor square corners, single-pixel dividers, and ample spacing. Keep surfaces matte and neutral.
 
@@ -32,4 +33,4 @@ Set headings, the wordmark, and prominent figures in **Space Grotesk**. Use **In
 
 Use **StockGone** in the masthead, page title, and sign-in branding. Keep StockGone’s identity independent of the connected merchant. Use sentence case and real values. Preferred labels include **Review creatives**, **Reject ad**, **Keep product**, **Approve ad**, and **Days listed**.
 
-Avoid “demo,” “temporary,” “example,” and placeholder merchant branding in the product UI. **Cash freed up** uses the unit selling price. Show **Gross profit** only when the Shopify cost is known. Place a configured **Proposed ad plan** above the action buttons.
+Avoid “demo,” “temporary,” “example,” and placeholder merchant branding in the product UI. **Cash freed up** uses the unit selling price. Show **Gross profit** only when the Shopify cost is known. Round review figures to whole currency units and use `$` for USD. Place configured ad placements and the total budget above the action buttons.
