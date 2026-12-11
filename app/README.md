@@ -13,14 +13,39 @@ npx base44 link
 npx base44 dev --remote
 ```
 
-If the CLI needs a login, run `npx base44 login`. When linking, select the existing **StockGone** app, ID `6b1c414cc56d64fa90b2d99a`. The remote dev command runs the local frontend against the linked app’s deployed backend. Deploy shared changes with `npx base44 deploy --build -y`.
+If the CLI needs a login, run `npx base44 login`. When linking, select the existing **StockGone** app, ID `6b1c414cc56d64fa90b2d99a`. The remote dev command runs the local frontend against the linked app’s deployed backend. For site-only changes, use `base44 build` followed by `base44 site deploy`.
 
 ## Design
 
 Read the [StockGone brand and interface guide](BRAND.md) before adding or changing screens.
 
-## Oasis integration point
+## Review API
 
-The browser calls `base44.functions.invoke('catalog', {})`. The function returns `{ products }`, sorted oldest first. Each product carries its Shopify GraphQL ID, title, creation date, positive stock count, listing URL, original image when present, and price with currency. Use the Shopify ID to match an Oasis brief to the selected product. The card component is in `src/ProductCard.jsx`.
+Both functions require a signed-in StockGone admin. Use the existing Base44 client.
 
-For a second Base44 function that needs catalog data, reuse `listShopifyCatalog` from `base44/shared/shopify-catalog.ts` after checking access. The Shopify client ID and secret live in Base44 secrets. Keep Oasis credentials and any integration code that uses them server-side.
+| Function | Payload | Result |
+|---|---|---|
+| `review-next` | `{}` | `ready` with the product, review ID and creative, `not_ready` while work is pending, or `empty` |
+| `review-decision` | `{ reviewId, creativeId, action }` | The same response plus the saved decision. Actions are `approve`, `reject_creative`, and `hide_product`. |
+
+An approval makes the exact asset and copy active inside Base44. The response includes the creator's rendered SVG for inline mounting, its original Shopify photo URL, and the ad copy. Keep SVG inline so the browser can load the product photo. Rejected creatives are excluded from the current review. Exhausted reviews cool down for 72 hours. A product opt-out excludes the product from the deck. A weekly replacement keeps the prior approval active until a replacement is approved.
+
+## Oasis configuration
+
+Create an Oasis workspace API key under [Developer keys](https://joinoasis.com/settings/api) and add `OASIS_API_KEY` to the Git-ignored `.env.local` at the repository root. From the root, run:
+
+```sh
+node --env-file=.env.local scripts/setup-oasis.mjs
+```
+
+The script writes a Git-ignored `.env.oasis` with the key and separate agent and room IDs for the researcher, matchmaker, creator, and rejection triage agent. Ensure the researcher can browse the authorized public sources in Oasis. Upload those settings to the linked StockGone app from `app/` with `base44 secrets set --env-file ../.env.oasis`.
+
+The Shopify app needs `read_themes` to derive the brand profile from the published theme. If theme access is pending, a merchant-approved JSON brand profile can be supplied as the Base44 secret `STOCKROOM_BRAND_PROFILE`.
+
+Create or update each named entity through the Base44 entity-schema API. A full entity push replaces the remote schema set, including any app-specific User fields. Deploy the three named functions from `app/`:
+
+```sh
+base44 functions deploy review-next review-decision creative-jobs
+```
+
+The files in `base44/workflows/` define hourly catalog sync, Monday research at 8 a.m. New York time, and the five-minute worker. After setup, invoke `creative-jobs` as an app admin with `{ "mode": "sync" }` and `{ "mode": "weekly" }` to start immediately. The worker can also run with `{ "mode": "tick" }`. A rejection returns a ready alternative immediately when available. In the background, the triage agent chooses whether to revise the visual or retire its template and passes a short direction to the next creative. The local review rules continue if the triage reply is late. The weekly scheduler starts research, and the scheduled worker collects that research independently of the review endpoints.

@@ -33,3 +33,7 @@ Agree on one product record and one Oasis brief format first so the four workstr
 Enter **The Creative Department**. The rubric gives equal weight to design, uniqueness, technical execution, and business execution. Show the hero product, the Oasis brief feeding the finished ad, an offer edit, and approval. Keep a verified prior Oasis brief handy as a labeled fallback. Time the path to an approved creative and propose a paid ten-item pilot that measures days to sell and margin after ad spend. Describe When I Am as a potential pilot customer.
 
 Assign one person to rehearse, record the working demo (Loom preferred), verify the published Base44 link, and submit by **4:00 p.m. ET on December 11, 2026**. The form asks for the project and team names, track, a 50–300 word description, demo video, a published Base44 link or public repo, and how Base44 and Oasis each do real work. [Official rules](https://localhost-nyc.com/hackathons/madison-avenue-the-media-and-advertising-hackathon-powered-b?tab=rules) · [Judging rubric](https://localhost-nyc.com/hackathons/madison-avenue-the-media-and-advertising-hackathon-powered-b?tab=judging) · [Submission requirements](https://localhost-nyc.com/hackathons/madison-avenue-the-media-and-advertising-hackathon-powered-b?tab=submission)
+
+## Stockroom backend
+
+The Base44 Shopify app and creative backend live under [app](app/README.md).

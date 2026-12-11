@@ -1,0 +1,56 @@
+import { secrets, waitUntil } from "base44:runtime";
+import { createClientFromRequest } from "npm:@base44/sdk@0.8.65";
+import { listShopifyCatalog, loadShopifyBrand } from "../shopify-catalog.ts";
+import { oasisClient } from "./oasis.js";
+import { ReviewError } from "./review.js";
+
+export async function adminContext(request: Request) {
+  const client = createClientFromRequest(request);
+  const user = await client.auth.me().catch(() => null);
+  if (!user) throw new ReviewError("Sign in to Stockroom.", 401);
+  if (user.role !== "admin") throw new ReviewError("Stockroom admin access is required.", 403);
+
+  function shopifyCredentials(): [string, string] {
+    const clientId = secrets.get("SHOPIFY_CLIENT_ID");
+    const clientSecret = secrets.get("SHOPIFY_CLIENT_SECRET");
+    if (!clientId || !clientSecret) throw new ReviewError("The Shopify catalog is not configured.", 503);
+    return [clientId, clientSecret];
+  }
+
+  return {
+    entities: client.asServiceRole.entities,
+    oasis: oasisClient((name: string) => secrets.get(name)),
+    fetchCatalog: () => listShopifyCatalog(...shopifyCredentials()),
+    async fetchBrand() {
+      const provided = secrets.get("STOCKROOM_BRAND_PROFILE");
+      if (provided) {
+        const value = JSON.parse(provided);
+        if (!value || Array.isArray(value) || typeof value !== "object") {
+          throw new ReviewError("The brand profile must be a JSON object.", 503);
+        }
+        return value;
+      }
+      try {
+        return await loadShopifyBrand(...shopifyCredentials());
+      } catch (error) {
+        console.error("Stockroom theme:", error instanceof Error ? error.message : "Unknown error");
+        throw new ReviewError("The Shopify theme could not be read. Check read_themes or the brand profile.", 503);
+      }
+    },
+    background(task: Promise<unknown>) {
+      waitUntil(task.catch((error) => {
+        console.error("Stockroom background job:", error instanceof Error ? error.message : "Unknown error");
+      }));
+    },
+  };
+}
+
+export function reply(data: unknown, status = 200) {
+  return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
+}
+
+export function failure(error: unknown) {
+  if (error instanceof ReviewError) return reply({ error: error.message }, error.status);
+  console.error("Stockroom backend:", error instanceof Error ? error.message : "Unknown error");
+  return reply({ error: "Stockroom is temporarily unavailable." }, 502);
+}

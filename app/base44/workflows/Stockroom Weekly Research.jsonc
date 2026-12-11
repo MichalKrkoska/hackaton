@@ -1,0 +1,32 @@
+{
+  "name": "Stockroom Weekly Research",
+  "trigger": {
+    "config": {
+      "trigger_type": "scheduled",
+      "cron_expression": "0 8 * * 1",
+      "timezone": "America/New_York"
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "stockroom_weekly_research",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "run": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "creative-jobs",
+            "args": {
+              "mode": "weekly"
+            }
+          },
+          "then": "end"
+        }
+      }
+    ]
+  }
+}

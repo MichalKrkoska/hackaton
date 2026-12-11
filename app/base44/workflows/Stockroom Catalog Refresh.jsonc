@@ -1,0 +1,32 @@
+{
+  "name": "Stockroom Catalog Refresh",
+  "trigger": {
+    "config": {
+      "trigger_type": "scheduled",
+      "cron_expression": "0 * * * *",
+      "timezone": "America/New_York"
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "stockroom_catalog_refresh",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "run": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "creative-jobs",
+            "args": {
+              "mode": "sync"
+            }
+          },
+          "then": "end"
+        }
+      }
+    ]
+  }
+}

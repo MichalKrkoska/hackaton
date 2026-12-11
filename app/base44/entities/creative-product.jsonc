@@ -1,0 +1,12 @@
+{
+  "name": "CreativeProduct",
+  "type": "object",
+  "properties": {
+    "shopify_id": { "type": "string" },
+    "snapshot": { "type": "string" },
+    "review": { "type": "string", "default": "{}" },
+    "revision": { "type": "integer", "default": 0 }
+  },
+  "required": ["shopify_id", "snapshot"],
+  "rls": { "read": false, "create": false, "update": false, "delete": false }
+}

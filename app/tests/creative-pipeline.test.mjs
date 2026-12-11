@@ -1,0 +1,184 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { advanceProduct, drainJobs, startWeek, syncCatalog } from "../base44/shared/creative/pipeline.js";
+import { nextReview, recordDecision } from "../base44/shared/creative/review.js";
+import { productRow } from "../base44/shared/creative/store.js";
+
+function entity() {
+  const rows = new Map();
+  let id = 0;
+  const records = () => [...rows.values()];
+  const get = (id) => structuredClone(rows.get(id));
+  const create = (record) => {
+    const row = { id: String(++id), revision: 0, ...record };
+    rows.set(row.id, row);
+    return get(row.id);
+  };
+  return {
+    get, create, records,
+    filter(query, sort, limit, skip = 0) {
+      const result = records().filter((row) => Object.entries(query).every(([key, value]) => row[key] === value));
+      if (sort === "-week") result.sort((a, b) => b.week.localeCompare(a.week));
+      return structuredClone(result.slice(skip, skip + limit));
+    },
+    upsert(values, { key }) {
+      for (const value of values) {
+        const row = records().find((record) => record[key] === value[key]);
+        if (row) Object.assign(row, value);
+        else create(value);
+      }
+    },
+    updateMany({ id, revision }, { $set, $inc }) {
+      const row = rows.get(id);
+      if (row?.revision !== revision) return { updated: 0 };
+      Object.assign(row, $set);
+      row.revision += $inc.revision;
+      return { updated: 1 };
+    },
+  };
+}
+
+const template = (id) => ({
+  id, name: id, pattern: "Item first", evidence: "Observed test reference",
+  sources: ["https://www.facebook.com/ads/library/?id=123"],
+});
+const canvas = (headline) => ({
+  headline, primaryText: "See the original item.", description: "Pre-owned", cta: "View item",
+  layout: "hero", background: "#111111", foreground: "#eeeeee", accent: "#888888", style: "simple",
+});
+const photo = "https://cdn.shopify.com/example.jpg";
+const product = (id, days) => ({
+  id, title: id, stock: 1, image: { url: photo }, createdAt: new Date(Date.now() - days * 86_400_000).toISOString(),
+  price: { amount: "400.00", currencyCode: "USD" },
+});
+
+async function fixture() {
+  const entities = { CreativeProduct: entity(), CreativeWeek: entity() };
+  const calls = [];
+  const tasks = [];
+  const catalog = [product("older", 160), product("newer", 1)];
+  const context = {
+    entities,
+    fetchCatalog: async () => catalog,
+    fetchBrand: async () => ({ theme: "Test theme" }),
+    background: (task) => tasks.push(task),
+    oasis: {
+      configured: true,
+      start(role, id, payload) { calls.push({ role, id, payload }); },
+      async replies(role, ids) {
+        return new Map(calls.filter((call) => call.role === role && ids.has(call.id)).map(({ id, payload }) => {
+          if (role === "researcher") return [id, { templates: [template("editorial"), template("detail")] }];
+          if (role === "matchmaker") return [id, { matches: payload.templates.map(({ id }) => ({ templateId: id, reason: "Fits" })) }];
+          return [id, canvas(`Take ${payload.variant + 1} & original`)];
+        }));
+      },
+    },
+  };
+  async function settle() {
+    while (tasks.length) await Promise.all(tasks.splice(0));
+  }
+  await syncCatalog(context);
+  await startWeek(context);
+  for (let i = 0; i < 5; i++) await drainJobs(context);
+  return { context, entities, calls, catalog, settle };
+}
+
+test("oldest product first, original photo, reload, rejection, rematch and opt-out", async () => {
+  const { context, entities, calls, settle } = await fixture();
+  const first = await nextReview(context);
+  assert.equal(first.product.id, "older");
+  assert.equal(first.creative.imageUrl, photo);
+  assert.match(first.creative.svg, /&amp; original/);
+  assert.equal((await nextReview(context)).reviewId, first.reviewId);
+
+  const reject = (card) => recordDecision(context, {
+    action: "reject_creative", reviewId: card.reviewId, creativeId: card.creative.id,
+  });
+  const second = await reject(first);
+  await settle();
+  assert.equal(second.reviewId, first.reviewId);
+  assert.equal(second.creative.templateId, first.creative.templateId);
+  assert.notEqual(second.creative.design.layout, first.creative.design.layout);
+  const third = await reject(second);
+  await settle();
+  assert.equal(third.product.id, first.product.id);
+  assert.notEqual(third.creative.templateId, first.creative.templateId);
+  assert.equal(calls.filter(({ role }) => role === "researcher").length, 1);
+  assert.ok(calls.some(({ role, payload }) => role === "matchmaker" && payload.feedback.length >= 2));
+  const skipped = await recordDecision(context, {
+    action: "hide_product", reviewId: third.reviewId, creativeId: third.creative.id,
+  });
+  assert.equal(skipped.product.id, "newer");
+  const hidden = productRow(entities.CreativeProduct.records()[0]).state;
+  assert.equal(hidden.hidden, true);
+  assert.equal(hidden.shown, 1);
+});
+
+test("fast swipes return not_ready, exhaustion cools down, and rejections preserve an approval", async () => {
+  const { context, entities, settle } = await fixture();
+  const first = await nextReview(context);
+  const { product: nextProduct } = await recordDecision(context, {
+    action: "approve", reviewId: first.reviewId, creativeId: first.creative.id,
+  });
+  assert.equal(nextProduct.id, "newer");
+
+  const active = productRow(entities.CreativeProduct.records()[0]);
+  const plan = {
+    ...active.state.plan, closed: false, reviewId: null, currentId: null, rematchUsed: true,
+    candidates: active.state.plan.candidates.filter(({ templateId }) => templateId === "detail"),
+    matches: [{ templateId: "detail", reason: "Better visual angle" }],
+  };
+  await entities.CreativeProduct.updateMany({ id: active.id, revision: active.revision }, {
+    $set: { review: JSON.stringify({ ...active.state, plan }) }, $inc: { revision: 1 },
+  });
+  // Complete the newer product's open review before returning to the older replacement.
+  const newer = await nextReview(context);
+  await recordDecision(context, { action: "hide_product", reviewId: newer.reviewId, creativeId: newer.creative.id });
+  const replacement = await nextReview(context);
+  const decline = (card) => recordDecision(context, {
+    action: "reject_creative", reviewId: card.reviewId, creativeId: card.creative.id,
+  });
+  assert.equal((await decline(replacement)).status, "not_ready");
+  await settle();
+  await advanceProduct(context, active.id);
+  const last = await nextReview(context);
+  assert.equal(last.status, "ready");
+  await decline(last);
+  const finished = productRow(entities.CreativeProduct.records()[0]).state;
+  assert.equal(finished.approved.id, first.creative.id);
+  assert.equal(finished.plan.closed, true);
+  assert.ok(finished.cooldownUntil > Date.now() + 71 * 3_600_000);
+  assert.equal((await nextReview(context)).status, "empty");
+});
+
+test("sold-out product cannot be approved", async () => {
+  const { context, catalog } = await fixture();
+  const first = await nextReview(context);
+  catalog[0].stock = 0;
+  await assert.rejects(recordDecision(context, {
+    action: "approve", reviewId: first.reviewId, creativeId: first.creative.id,
+  }), /no longer in stock/);
+});
+
+test("rejection triage can retire a template without blocking the next card", async () => {
+  const { context, entities, calls, settle } = await fixture();
+  const originalReplies = context.oasis.replies;
+  context.oasis.triageConfigured = true;
+  context.oasis.replies = async (role, ids) => role === "triage"
+    ? new Map(calls.filter((entry) => entry.role === role && ids.has(entry.id)).map(({ id }) => [
+      id, { issue: "template", direction: "Show the shoulder strap in full." },
+    ]))
+    : originalReplies(role, ids);
+  const first = await nextReview(context);
+  const second = await recordDecision(context, {
+    action: "reject_creative", reviewId: first.reviewId, creativeId: first.creative.id,
+  });
+  assert.equal(second.status, "ready");
+  await settle();
+  const { state } = productRow(entities.CreativeProduct.records()[0]);
+  assert.deepEqual(state.plan.retiredTemplates, [first.creative.templateId]);
+  assert.equal((await nextReview(context)).creative.id, second.creative.id);
+  const triage = calls.find(({ role }) => role === "triage");
+  assert.equal(triage.payload.recentVotes[0].action, "reject_creative");
+  assert.equal(calls.filter(({ role }) => role === "researcher").length, 1);
+});

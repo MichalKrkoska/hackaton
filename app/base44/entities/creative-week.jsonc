@@ -1,0 +1,12 @@
+{
+  "name": "CreativeWeek",
+  "type": "object",
+  "properties": {
+    "week": { "type": "string" },
+    "research": { "type": "string" },
+    "status": { "type": "string", "enum": ["pending", "ready", "failed"] },
+    "revision": { "type": "integer", "default": 0 }
+  },
+  "required": ["week", "research", "status"],
+  "rls": { "read": false, "create": false, "update": false, "delete": false }
+}
