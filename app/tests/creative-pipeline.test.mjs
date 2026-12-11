@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readTemplates } from "../base44/shared/creative/agents.js";
 import { advanceProduct, drainJobs, startWeek, syncCatalog } from "../base44/shared/creative/pipeline.js";
 import { nextReview, recordDecision } from "../base44/shared/creative/review.js";
 import { productRow } from "../base44/shared/creative/store.js";
@@ -42,7 +43,10 @@ function entity() {
 
 const template = (id) => ({
   id, name: id, pattern: "Item first", evidence: "Observed test reference",
-  sources: ["https://www.facebook.com/ads/library/?id=123"],
+  ads: [{
+    sourceUrl: "https://www.facebook.com/ads/library/?id=123", visualUrl: "https://scontent.fbcdn.net/ad.jpg",
+    advertiser: "Example Resale", caption: "Shop the archive.", metric: "reach", value: "25,000", period: "Last 7 days",
+  }],
 });
 const canvas = (headline) => ({
   headline, primaryText: "See the original item.", description: "Pre-owned", cta: "View item",
@@ -189,28 +193,44 @@ test("research is stored in the trend library before matching", async () => {
   const { entities, calls } = await fixture();
   const trends = entities.CreativeTrend.records();
   assert.deepEqual(trends.map(({ trend_key }) => trend_key), ["editorial", "detail"]);
+  assert.deepEqual(JSON.parse(trends[0].template).ads, template("editorial").ads);
   const match = calls.find(({ role }) => role === "matchmaker");
   assert.deepEqual(match.payload.templates.map(({ id }) => id), trends.map(({ trend_key }) => trend_key));
+  assert.equal(match.payload.templates[0].ads, undefined);
 });
 
-test("continuous mode starts research again when a new source arrives", async () => {
+test("new patterns require an ad with a listing, an image, a caption and a popularity signal", () => {
+  const reference = template("editorial");
+  const [ad] = reference.ads;
+  const incomplete = [
+    { ...ad, caption: "" },
+    { ...ad, sourceUrl: "https://www.facebook.com/ads/library/" },
+    { ...ad, visualUrl: "https://www.facebook.com/ads/library/?id=123" },
+    { ...ad, metric: "active" },
+  ];
+  assert.equal(readTemplates({ templates: [{ ...reference, ads: incomplete }] }, { requireAds: true }), null);
+});
+
+test("continuous mode asks Oasis to browse again when the hourly search is due", async () => {
   const { context, entities, calls } = await fixture();
+  await drainJobs(context, { continuous: true });
+  assert.equal(calls.filter(({ role }) => role === "researcher").length, 1);
   const readWeek = () => entities.CreativeWeek.records()[0];
   const previous = readWeek();
   const research = JSON.parse(previous.research);
   await entities.CreativeWeek.updateMany({ id: previous.id, revision: previous.revision }, {
-    $set: { research: JSON.stringify({
-      ...research, nextProbeAt: 0, sourceFingerprint: "https://www.youtube.com/watch?v=old",
-    }) },
+    $set: { research: JSON.stringify({ ...research, nextProbeAt: 0 }) },
     $inc: { revision: 1 },
   });
 
-  context.fetchObservations = async () => [{ sourceUrl: "https://www.youtube.com/watch?v=new" }];
   await drainJobs(context, { continuous: true });
   await drainJobs(context, { continuous: true });
   const searches = calls.filter(({ role }) => role === "researcher");
   assert.equal(searches.length, 2);
-  assert.equal(searches[1].payload.observations[0].sourceUrl, "https://www.youtube.com/watch?v=new");
+  assert.match(searches[1].payload.sources.tiktok, /creativecenter/);
+  assert.deepEqual(searches[1].payload.inventory, { inStockCount: 2, exampleTitles: ["older", "newer"] });
+  assert.equal(searches[1].payload.brand.theme, "Test theme");
+  assert.equal(Object.hasOwn(searches[1].payload, "observations"), false);
   assert.equal(entities.CreativeTrend.records().length, 2);
 });
 

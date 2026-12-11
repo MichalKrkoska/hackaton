@@ -2,7 +2,6 @@ import { secrets, waitUntil } from "base44:runtime";
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.65";
 import { listShopifyCatalog, loadShopifyBrand } from "../shopify-catalog.ts";
 import { oasisClient } from "./oasis.js";
-import { fetchPublicObservations } from "./observations.js";
 import { ReviewError } from "./review.js";
 
 export async function adminContext(request: Request) {
@@ -22,7 +21,6 @@ export async function adminContext(request: Request) {
     entities: client.asServiceRole.entities,
     oasis: oasisClient((name: string) => secrets.get(name)),
     fetchCatalog: () => listShopifyCatalog(...shopifyCredentials()),
-    fetchObservations: fetchPublicObservations,
     async fetchBrand() {
       const provided = secrets.get("STOCKROOM_BRAND_PROFILE");
       try {

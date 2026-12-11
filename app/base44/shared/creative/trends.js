@@ -1,7 +1,13 @@
+export function trendCutoff() {
+  return new Date(Date.now() - 14 * 86_400_000).toISOString();
+}
+
 export async function recentTrends(entity) {
-  const since = new Date(Date.now() - 45 * 86_400_000).toISOString();
-  const records = await entity.filter({ last_seen: { $gte: since } }, "-last_seen", 60);
-  return [...new Map(records.map(({ trend_key, template }) => [trend_key, JSON.parse(template)])).values()];
+  const records = await entity.filter({ last_seen: { $gte: trendCutoff() } }, "-last_seen", 60);
+  return [...new Map(records.map(({ trend_key, template }) => {
+    const { ads, ...pattern } = JSON.parse(template);
+    return [trend_key, pattern];
+  })).values()];
 }
 
 export async function saveTrends(entity, templates, lastSeen) {

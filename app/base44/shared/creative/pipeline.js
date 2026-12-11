@@ -5,9 +5,9 @@ import { compareAndSet, listRows, productRow, saveReview, weekRow } from "./stor
 import { recentTrends, saveTrends } from "./trends.js";
 
 const JOB_TIMEOUT = 12 * 60_000;
-const RESEARCH_TIMEOUT = 8 * 60_000;
-const NEXT_SOURCE_CHECK = 60_000;
-const RESEARCH_RETRY_DELAY = 2 * 60_000;
+const RESEARCH_TIMEOUT = 20 * 60_000;
+const RESEARCH_INTERVAL = 60 * 60_000;
+const RESEARCH_RETRY_DELAY = 10 * 60_000;
 
 function weekKey() {
   const date = new Date();
@@ -17,6 +17,10 @@ function weekKey() {
 
 function job(payload) {
   return { id: crypto.randomUUID(), payload, createdAt: Date.now() };
+}
+
+function photoResearchRequest(week) {
+  return week?.request?.payload?.includeReferenceAds === true;
 }
 
 async function runJobs(oasis, role, jobs, timeout = JOB_TIMEOUT) {
@@ -94,45 +98,37 @@ async function refreshSnapshot(entity, firstRow, product, snapshot) {
   throw new Error("The catalog changed during refresh. Retry the sync.");
 }
 
-export async function startWeek(context, rows = []) {
+export async function startWeek(context, rows) {
   const { CreativeWeek, CreativeProduct, CreativeTrend } = context.entities;
   const week = weekKey();
   const now = Date.now();
   const [saved] = await CreativeWeek.filter({ week }, "created_date", 1);
   const existing = saved ? weekRow(saved) : null;
-  const gaps = rows.flatMap(({ id, product, state }) => state.plan?.researchGap && !state.hidden && product.stock > 0
+  if (photoResearchRequest(existing)) return { status: "pending", week };
+  const products = rows ?? (await listRows(CreativeProduct)).map(productRow);
+  const inStock = products.filter(({ product, state }) => product.stock > 0 && !state.hidden);
+  const gaps = inStock.flatMap(({ id, product, state }) => state.plan?.researchGap
     ? [{
       productId: id, productTitle: product.title, id: state.plan.researchGap.id,
       reason: state.plan.researchGap.reason,
     }] : []).slice(0, 4);
-  if (existing?.request && (existing.nextProbeAt || existing.lastRunHour || existing.status === "pending")) {
-    return { status: "pending", week };
-  }
-  if (!gaps.length && existing?.nextProbeAt > now) return { status: existing.status, week };
+  if (!gaps.length && !existing?.request && existing?.nextProbeAt > now) return { status: existing.status, week };
 
-  const templates = await recentTrends(CreativeTrend);
-  const [brand, preferences] = existing
-    ? [existing.brand, existing.preferences]
-    : await Promise.all([
-      context.fetchBrand(),
-      listRows(CreativeProduct).then((rows) => preferenceSummary(rows.map(productRow))),
-    ]);
-  const observations = await context.fetchObservations?.() ?? [];
-  const fingerprint = observations.map(({ sourceUrl }) => sourceUrl).sort().join("|");
-  if (!gaps.length && existing && fingerprint && existing.sourceFingerprint === fingerprint && existing.lastResearchSucceeded) {
-    const research = JSON.stringify({
-      brand, preferences, sourceFingerprint: fingerprint, lastResearchSucceeded: true,
-      nextProbeAt: now + NEXT_SOURCE_CHECK, templates: existing.templates,
-    });
-    await compareAndSet(CreativeWeek, existing, { research });
-    return { status: "watching_sources", week };
-  }
-  const request = job(researchInput(brand, preferences, templates, observations, gaps));
+  const [templates, brand] = await Promise.all([
+    recentTrends(CreativeTrend),
+    context.fetchBrand(),
+  ]);
+  const preferences = preferenceSummary(products);
+  const inventory = {
+    inStockCount: inStock.length,
+    exampleTitles: rankProducts(inStock).slice(0, 20).map(({ product }) => product.title),
+  };
+  const request = job(researchInput(brand, preferences, inventory, templates, gaps));
   const research = JSON.stringify({
-    brand, preferences, request, sourceFingerprint: fingerprint, nextProbeAt: now + NEXT_SOURCE_CHECK,
+    brand, preferences, request, nextProbeAt: now + RESEARCH_INTERVAL,
     templates: existing?.templates,
   });
-  const status = templates.length || existing?.templates?.length ? "ready" : "pending";
+  const status = templates.length ? "ready" : "pending";
   let record;
   if (existing) {
     if (!(await compareAndSet(CreativeWeek, existing, { status, research }))) {
@@ -150,22 +146,25 @@ async function advanceResearch(context, week) {
   const [update] = (await runJobs(context.oasis, "researcher", [week.request], RESEARCH_TIMEOUT)).values();
   if (!update) return;
   const research = {
-    brand: week.brand, preferences: week.preferences, sourceFingerprint: week.sourceFingerprint,
+    brand: week.brand, preferences: week.preferences,
     nextProbeAt: week.nextProbeAt,
   };
   let status = week.status;
   if (update.done) {
-    const templates = readTemplates(update.value);
+    const templates = readTemplates(update.value, { requireAds: true });
+    const searched = Boolean(templates) ||
+      (Array.isArray(update.value?.templates) && update.value.templates.length === 0);
+    research.lastSearchAt = new Date().toISOString();
+    research.lastSearchStatus = searched ? "completed" : "failed";
     if (templates) {
-      await saveTrends(context.entities.CreativeTrend, templates, new Date(week.request.createdAt).toISOString());
+      await saveTrends(context.entities.CreativeTrend, templates, research.lastSearchAt);
       status = "ready";
-      research.lastResearchSucceeded = true;
-    } else if (week.status !== "ready") {
+    } else if (!searched && week.status !== "ready") {
       status = "failed";
     }
     await settleResearchGaps(context.entities.CreativeProduct,
       week.request.payload.matchmakerRequests ?? [], Boolean(templates));
-    if (!templates) research.nextProbeAt = Date.now() + RESEARCH_RETRY_DELAY;
+    if (!searched) research.nextProbeAt = Date.now() + RESEARCH_RETRY_DELAY;
   } else research.request = update;
   if (week.templates?.length) research.templates = week.templates;
   await compareAndSet(context.entities.CreativeWeek, week, { status, research: JSON.stringify(research) });
@@ -247,8 +246,8 @@ export async function advanceProduct(context, productId, knownWeeks) {
   let plan = state.plan;
   if (!plan || (plan.week !== newest.week && (plan.closed || !plan.reviewId))) {
     const templates = await recentTrends(context.entities.CreativeTrend);
-    if (!templates.length && !newest.templates?.length) return;
-    plan = initialPlan(row, { ...newest, templates: templates.length ? templates : newest.templates });
+    if (!templates.length) return;
+    plan = initialPlan(row, { ...newest, templates });
     state.plan = plan;
     if (!(await saveReview(CreativeProduct, row, state))) return true;
     row.revision++;
@@ -259,8 +258,7 @@ export async function advanceProduct(context, productId, knownWeeks) {
 
   const before = JSON.stringify(state);
   if (plan.rematchNeeded && !plan.rematch) {
-    const recent = await recentTrends(context.entities.CreativeTrend);
-    const templates = recent.length ? recent : (plan.templates ?? week.templates ?? []);
+    const templates = await recentTrends(context.entities.CreativeTrend);
     plan.templates = [...new Map([...(plan.templates ?? []), ...templates].map((template) => [template.id, template])).values()];
     plan.rematch = job(matchInput(row, { ...week, templates }, excludedTemplates(state)));
     plan.rematchNeeded = false;
@@ -376,7 +374,7 @@ export async function drainJobs(context, { continuous = false } = {}) {
   ]);
   // Review requests use advanceProduct directly and never start research.
   const latest = pending[0] ? weekRow(pending[0]) : null;
-  const research = (latest?.request
+  const research = (photoResearchRequest(latest)
     ? advanceResearch(context, latest)
     : continuous ? startWeek(context, records.map(productRow)) : Promise.resolve()).catch((error) => {
     console.error("StockGone research cycle:", error instanceof Error ? error.message : "Unknown error");
