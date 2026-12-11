@@ -1,83 +1,147 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
+import { Check, RefreshCw, Shield, X } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
 import { base44 } from '@/api/base44Client';
 import ProductCard from '@/ProductCard';
+import Research from '@/Research';
+
+const screenFromHash = () => window.location.hash === '#research' ? 'research' : 'review';
+
+const feedback = {
+  approve: 'Creative approved and saved.',
+  reject_creative: 'This creative was skipped.',
+  hide_product: 'Product kept out of the clearance queue.',
+};
 
 export default function App() {
-  const [state, setState] = useState({ status: 'loading', products: [] });
-  const [index, setIndex] = useState(0);
-  const activeRequest = useRef(0);
+  const [screen, setScreen] = useState(screenFromHash);
+  const [review, setReview] = useState({ status: 'loading' });
+  const [research, setResearch] = useState({ status: 'loading' });
+  const [notice, setNotice] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [direction, setDirection] = useState(0);
+  const pending = useRef(false);
+  const reviewRequest = useRef(0);
+  const researchRequest = useRef(0);
 
-  const refresh = useCallback(async () => {
-    const id = ++activeRequest.current;
-    setState({ status: 'loading', products: [] });
+  const loadReview = useCallback(async () => {
+    if (pending.current) return;
+    const id = ++reviewRequest.current;
     try {
-      const { data } = await base44.functions.invoke('catalog', {});
-      if (id !== activeRequest.current) return;
-      if (!Array.isArray(data?.products)) throw Error('Invalid catalog response');
-      setIndex(0);
-      setState({ status: 'ready', products: data.products });
+      const { data } = await base44.functions.invoke('review-next', {});
+      if (id === reviewRequest.current) setReview(data);
     } catch (error) {
-      if (id !== activeRequest.current) return;
+      if (id !== reviewRequest.current) return;
       const status = error?.response?.status ?? error?.status;
-      const message = status === 503 ? 'Connect Shopify to load inventory.' : 'Couldn’t load inventory.';
-      setState({ status: status === 401 ? 'signin' : 'error', products: [], message });
+      setReview({ status: status === 401 ? 'signin' : status === 403 ? 'forbidden' : 'error' });
+    }
+  }, []);
+
+  const loadResearch = useCallback(async () => {
+    const id = ++researchRequest.current;
+    try {
+      const { data } = await base44.functions.invoke('research-status', {});
+      if (id === researchRequest.current) setResearch(data);
+    } catch {
+      if (id === researchRequest.current) setResearch({ status: 'error' });
     }
   }, []);
 
   useEffect(() => {
-    refresh();
-    return () => { activeRequest.current++; };
-  }, [refresh]);
+    const changeScreen = () => setScreen(screenFromHash());
+    window.addEventListener('hashchange', changeScreen);
+    return () => window.removeEventListener('hashchange', changeScreen);
+  }, []);
 
-  const count = state.products.length;
-  const advance = useCallback(direction => {
-    if (count > 1) setIndex(current => (current + direction + count) % count);
-  }, [count]);
+  useEffect(() => {
+    if (screen === 'review') loadReview();
+    else loadResearch();
+  }, [loadResearch, loadReview, screen]);
+
+  useEffect(() => {
+    if (screen === 'review' && review.status !== 'not_ready') return;
+    const timer = window.setInterval(screen === 'review' ? loadReview : loadResearch, 8000);
+    return () => window.clearInterval(timer);
+  }, [loadResearch, loadReview, review.status, screen]);
+
+  const card = review.status === 'ready' ? review : null;
+  const decide = useCallback(async (action) => {
+    if (!card || pending.current) return;
+    pending.current = true;
+    reviewRequest.current++;
+    setSaving(true);
+    setNotice('');
+    try {
+      const { data } = await base44.functions.invoke('review-decision', {
+        reviewId: card.reviewId,
+        creativeId: card.creative.id,
+        action,
+      });
+      setDirection(action === 'approve' ? 1 : action === 'reject_creative' ? -1 : 0);
+      setReview(data);
+      setNotice(feedback[action]);
+    } catch (error) {
+      const status = error?.response?.status ?? error?.status;
+      if (status === 409) {
+        setReview({ status: 'loading' });
+        setNotice('This card changed. Your queue is refreshing.');
+      } else setNotice('Couldn’t save your decision. Try again.');
+      pending.current = false;
+      if (status === 409) loadReview();
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  }, [card, loadReview]);
 
   useEffect(() => {
     function navigate(event) {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented || event.target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+      if (screen !== 'review' || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented || event.target?.closest?.('a, button, input, textarea, select, [contenteditable]')) return;
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
       event.preventDefault();
-      advance(event.key === 'ArrowLeft' ? -1 : 1);
+      decide(event.key === 'ArrowLeft' ? 'reject_creative' : 'approve');
     }
     window.addEventListener('keydown', navigate);
     return () => window.removeEventListener('keydown', navigate);
-  }, [advance]);
-
-  const product = state.products[index];
+  }, [decide, screen]);
 
   return (
     <div className="shell">
       <header className="top">
         <div className="top-inner">
-          <span className="wordmark">StockGone</span>
-          <button className="button button--inverse" onClick={refresh} disabled={state.status === 'loading'}>
-            <RefreshCw size={16} aria-hidden="true" /> Refresh
+          <a href="#review" className="wordmark">StockGone</a>
+          <nav className="top-navigation" aria-label="StockGone">
+            <a href="#review" aria-current={screen === 'review' ? 'page' : undefined}>Review</a>
+            <a href="#research" aria-current={screen === 'research' ? 'page' : undefined}>Research</a>
+          </nav>
+          <button className="button button--inverse refresh" aria-label="Refresh" onClick={screen === 'review' ? loadReview : loadResearch} disabled={saving}>
+            <RefreshCw size={16} aria-hidden="true" /> <span>Refresh</span>
           </button>
         </div>
       </header>
-      <main className="deck" aria-labelledby="deck-heading">
-        <div className="deck-heading">
-          <div>
-            <h1 id="deck-heading">Aging inventory</h1>
-            {state.status === 'ready' && <p>{count} in stock · Oldest first</p>}
-          </div>
-          {product && <span className="position" role="status">{index + 1} of {count}</span>}
-        </div>
-        {state.status === 'loading' && <div className="status" role="status">Loading inventory…</div>}
-        {state.status === 'signin' && <div className="status"><p>Sign in to view inventory.</p><button className="button button--primary" onClick={() => base44.auth.redirectToLogin(window.location.href)}>Sign in</button></div>}
-        {state.status === 'error' && <div className="status" role="alert"><p>{state.message}</p><button className="button button--primary" onClick={refresh}>Retry</button></div>}
-        {state.status === 'ready' && !product && <div className="status" role="status">No in-stock products.</div>}
-        {product && <>
-          <ProductCard key={product.id} product={product} onAdvance={() => advance(1)} />
-          <nav className="navigation" aria-label="Product cards">
-            <button className="button" onClick={() => advance(-1)} disabled={count < 2}><ArrowLeft size={17} aria-hidden="true" /> Previous</button>
-            <button className="button button--primary" onClick={() => advance(1)} disabled={count < 2}>Next <ArrowRight size={17} aria-hidden="true" /></button>
-          </nav>
-          {count > 1 && <p className="hint">Swipe on the card or use the arrow keys.</p>}
-        </>}
+      <main className="deck">
+        {screen === 'research' ? <Research research={research} creative={card?.creative} /> : (
+          <section className="review" aria-labelledby="review-heading">
+            <header className="section-heading"><h1 id="review-heading">Review creatives</h1></header>
+            {review.status === 'loading' && <div className="status" role="status">Loading your queue…</div>}
+            {review.status === 'signin' && <div className="status"><p>Sign in to view your queue.</p><button className="button button--primary" onClick={() => base44.auth.redirectToLogin(window.location.href)}>Sign in</button></div>}
+            {review.status === 'forbidden' && <div className="status">A StockGone admin account is needed to review creatives.</div>}
+            {review.status === 'error' && <div className="status" role="alert"><p>Couldn’t load your queue.</p><button className="button button--primary" onClick={loadReview}>Retry</button></div>}
+            {review.status === 'not_ready' && <div className="status caught-up"><h2>Preparing creatives</h2><p>Your next ad will appear here when it’s ready.</p><a className="listing" href="#research">View research</a></div>}
+            {review.status === 'empty' && <div className="status caught-up"><Check size={25} aria-hidden="true" /><h2>You’re caught up</h2><p>New creatives will appear here when they’re ready.</p></div>}
+            <div className="card-stage">
+              <AnimatePresence mode="wait" initial={false} custom={direction}>
+                {card && <ProductCard key={card.creative.id} card={card} saving={saving} onDecision={decide} />}
+              </AnimatePresence>
+            </div>
+            {card && <div className="decisions" aria-label="Creative decisions">
+              <button className="button" disabled={saving} onClick={() => decide('reject_creative')}><X size={16} aria-hidden="true" />Try another ad</button>
+              <button className="button button--quiet" disabled={saving} onClick={() => decide('hide_product')}><Shield size={15} aria-hidden="true" />Keep product</button>
+              <button className="button button--primary" disabled={saving} onClick={() => decide('approve')}><Check size={16} aria-hidden="true" />Approve creative</button>
+            </div>}
+            <p className="decision-notice" role="status">{notice}</p>
+          </section>
+        )}
       </main>
     </div>
   );

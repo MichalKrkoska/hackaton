@@ -1,52 +1,63 @@
-import { useRef, useState } from 'react';
+import { useMemo } from 'react';
 import { ArrowUpRight, ImageOff } from 'lucide-react';
+import { motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
+import { money, renderCreative, safeHttps } from './creative';
 
-export default function ProductCard({ product, onAdvance }) {
-  const start = useRef(null);
-  const [imageFailed, setImageFailed] = useState(false);
+const exitCard = (direction) => ({ x: direction * 210, opacity: 0 });
+
+export default function ProductCard({ card, saving, onDecision }) {
+  const { product, creative } = card;
+  const reducedMotion = useReducedMotion();
+  const x = useMotionValue(0);
+  const rotate = useTransform(x, [-250, 0, 250], [-8, 0, 8]);
+  const left = useTransform(x, [-115, -24], [1, 0]);
+  const right = useTransform(x, [24, 115], [0, 1]);
   const age = Math.max(0, Math.floor((Date.now() - Date.parse(product.createdAt)) / 86400000));
-  const price = new Intl.NumberFormat(undefined, {
-    style: 'currency',
-    currency: product.price.currencyCode,
-    currencyDisplay: 'narrowSymbol',
-  }).format(Number(product.price.amount));
+  const currentPrice = money(product.price.amount, product.price.currencyCode);
+  const asset = useMemo(() => renderCreative(creative.svg, creative.imageUrl), [creative.svg, creative.imageUrl]);
+  const listing = safeHttps(product.url);
 
-  function finishSwipe(event) {
-    if (start.current?.id !== event.pointerId) return;
-    const { x, y } = start.current;
-    start.current = null;
-    const distance = event.clientX - x;
-    if (Math.abs(distance) >= 55 && Math.abs(distance) > Math.abs(event.clientY - y) * 1.2) onAdvance();
+  function finishDrag(event, info) {
+    if (event.type === 'pointercancel' || saving) return;
+    const { x: horizontal, y: vertical } = info.offset;
+    if (Math.abs(horizontal) < 85 || Math.abs(horizontal) < Math.abs(vertical) * 1.2) return;
+    onDecision(horizontal < 0 ? 'reject_creative' : 'approve');
   }
 
   return (
-    <article
-      className="product"
-      onPointerDown={event => {
-        if (!event.isPrimary || event.button !== 0 || event.target.closest('a')) return;
-        start.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
-        event.currentTarget.setPointerCapture(event.pointerId);
-      }}
-      onPointerUp={finishSwipe}
-      onPointerCancel={() => { start.current = null; }}
-      onLostPointerCapture={() => { start.current = null; }}
+    <motion.article
+      className="review-card"
+      aria-labelledby="product-title"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      variants={{ dismiss: exitCard }}
+      exit={reducedMotion ? { opacity: 0 } : 'dismiss'}
+      transition={{ duration: reducedMotion ? 0 : 0.16 }}
     >
-      <div className="product-image">
-        {product.image && !imageFailed
-          ? <img src={product.image.url} alt={product.image.altText || product.title} draggable={false} onError={() => setImageFailed(true)} />
-          : <span className="no-image"><ImageOff size={23} aria-hidden="true" /> No product photo</span>}
-      </div>
-      <div className="product-details">
+      <motion.div
+        className="creative"
+        aria-label="Ad creative"
+        style={{ x, rotate: reducedMotion ? 0 : rotate }}
+        drag={saving ? false : 'x'}
+        dragConstraints={{ left: 0, right: 0 }}
+        dragElastic={0.86}
+        dragMomentum={false}
+        dragSnapToOrigin
+        onDragEnd={finishDrag}
+        onDragStart={event => event.preventDefault()}
+      >
+        {asset || <span className="no-image"><ImageOff aria-hidden="true" /> Creative unavailable</span>}
+        <motion.span className="swipe-label swipe-label--left" style={{ opacity: left }} aria-hidden="true">Try another ad</motion.span>
+        <motion.span className="swipe-label swipe-label--right" style={{ opacity: right }} aria-hidden="true">Approve creative</motion.span>
+      </motion.div>
+      <div className="review-details">
         <div className="product-label">
-          <h2>{product.title}</h2>
-          <a className="listing" href={product.url} target="_blank" rel="noreferrer">View listing <ArrowUpRight size={15} aria-hidden="true" /></a>
+          <h2 id="product-title">{product.title}</h2>
+          <span>{age} {age === 1 ? 'day' : 'days'} in catalog · {product.stock} in stock</span>
+          {listing && <a className="listing" href={listing} target="_blank" rel="noreferrer">View listing <ArrowUpRight size={14} aria-hidden="true" /></a>}
         </div>
-        <dl className="product-facts">
-          <div><dt>Catalog age</dt><dd>{age} {age === 1 ? 'day' : 'days'}</dd></div>
-          <div><dt>Current price</dt><dd>{product.hasPriceRange ? 'From ' : ''}{price} <span className="currency">{product.price.currencyCode}</span></dd></div>
-          <div><dt>In stock</dt><dd>{product.stock}</dd></div>
-        </dl>
+        <div className="current-price"><span>Current price</span><strong>{product.hasPriceRange ? 'From ' : ''}{currentPrice}</strong></div>
       </div>
-    </article>
+    </motion.article>
   );
 }

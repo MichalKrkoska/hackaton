@@ -49,3 +49,9 @@ base44 functions deploy review-next review-decision creative-jobs
 ```
 
 The files in `base44/workflows/` define hourly catalog sync, hourly research into the private CreativeTrend library, and the five-minute worker. After setup, invoke `creative-jobs` as an app admin with `{ "mode": "sync" }` and `{ "mode": "research" }` to start immediately. The worker can also run with `{ "mode": "tick" }`. A rejection returns a ready alternative immediately when available. In the background, the triage agent chooses whether to revise the visual or retire its template and passes a short direction to the next creative. The local review rules continue if the triage reply is late. The hourly scheduler starts research independently of review. The worker supplies recent posts from public resale-brand feeds as evidence and stores the researcher’s sourced patterns in the private trend library. Public video views are an interest signal. They do not measure ad conversions. New matches and rematches use recent entries. Existing review plans retain their selected template details.
+
+## Merchant screens
+
+**Review** displays the exact rendered creative from the review response. Mouse and touch swipes use the same decision endpoint as the buttons. The backend rechecks availability on approval and saves the creative in StockGone.
+
+**Research** uses the admin-only `research-status` function to read live Oasis run progress and sourced patterns from the trend library. Deploy this separate read endpoint with `npx base44 functions deploy research-status`.
