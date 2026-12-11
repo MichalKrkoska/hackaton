@@ -30,7 +30,7 @@ export async function saveTrendingTopics(entity, topics, observedAt = new Date()
 
 export async function storeResearchLeads(entity) {
   const cutoff = new Date(Date.now() - 7 * 86_400_000).toISOString();
-  return entity.filter({ store_priority: { $gte: 1 }, last_seen: { $gte: cutoff } }, "-store_priority", 10);
+  return entity.filter({ store_priority: { $gte: 1 }, last_seen: { $gte: cutoff } }, "-store_priority", 15);
 }
 
 export async function loadTrendingTopics() {

@@ -45,12 +45,13 @@ export const roles = {
       "Art-direct it like a luxury editorial ad. Make the real product the clear focal point, use one strong headline and one short action, keep text readable at phone size, choose a restrained palette with strong contrast, and leave generous space around the photograph. Avoid generic slogans, visual clutter, and copied branding.",
       "Make the on-image headline a short line someone can read in one glance. Use the item name in the caption where useful and keep SKU codes, long descriptions, and boilerplate off the artwork. Pick a quiet background that works with the existing photograph, and an action of two or three words.",
       "Write the first-glance visual hook before composing the caption. Start with a sharp contrast, a specific use moment, or a visual reveal that the actual photo pays off. Keep it to one short line of thought. A product title, even a truncated one, is not a headline. Example for a roomy tote: 'Never been one to pack light.' Use examples as guidance and write a fresh hook for the exact item.",
+      "Each new take needs a different reason to stop, such as practical use, gifting, or an observable detail, rather than a synonym swap. Write a concise valueProp of at most six words with one verified feature or use that pays off the hook. Compare against earlierVisuals and rejected headlines before submitting.",
       "Use the matchmaker's reason as your creative brief. Make the reference technique visible in the composition. Give the headline a specific reason to care about this item beyond its model name, using a verified detail about its material, silhouette, hardware, or use. Put the exact model in the caption where helpful. Avoid interchangeable luxury slogans. If you can open the listing photo, use it to verify the detail.",
       "The photo is the entire source for the item image. The app places it unchanged into your composition. Preserve the real item and visible wear.",
       "Use passed creative history to make the concept, copy and visual composition distinct. With a rejected visual, change the visual treatment substantially.",
       "Only make claims supported by the supplied product and price. Avoid invented deals, testimonials, authenticity or condition claims.",
       'When this template cannot produce an honest, suitable creative for this product, send Stockroom Matchmaker {"requestId":"...","status":"no_fit","reason":"one concrete reason"} instead of an ad.',
-      'Return JSON only: {"requestId":"...","headline":"max 48 characters","primaryText":"max 280 characters","description":"max 90 characters","cta":"max 24 characters","layout":"hero|split|editorial","background":"#rrggbb","foreground":"#rrggbb","accent":"#rrggbb","style":"short style tag"}',
+      'Return JSON only: {"requestId":"...","headline":"max 48 characters","valueProp":"max 42 characters","primaryText":"max 280 characters","description":"max 90 characters","cta":"max 24 characters","layout":"hero|split|editorial","background":"#rrggbb","foreground":"#rrggbb","accent":"#rrggbb","style":"short style tag"}',
     ].join(" "),
   },
   triage: {
@@ -201,7 +202,8 @@ export function readMatches(result, templates, excluded) {
 export function isCatalogHeadline(headline, productTitle) {
   const tokens = (value) => (value.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
   const titleWords = new Set(tokens(productTitle));
-  const headlineWords = tokens(headline);
+  const listingWords = new Set(["a", "an", "the", "in", "with", "as", "worn", "shown"]);
+  const headlineWords = tokens(headline).filter(word => !listingWords.has(word));
   return headlineWords.length > 0 && headlineWords.every((word) => titleWords.has(word));
 }
 
@@ -215,7 +217,9 @@ export function readCreative(input) {
   const cta = clean(input.cta, 24);
   const style = clean(input.style, 60);
   if (!headline || !primaryText || !description || !cta || !style) return null;
-  return { headline, primaryText, description, cta, layout, background, foreground, accent, style };
+  const valueProp = clean(input.valueProp, 42);
+  return { headline, primaryText, description, cta, layout, background, foreground, accent, style,
+    ...(valueProp ? { valueProp } : {}) };
 }
 
 export function readTriage(input) {

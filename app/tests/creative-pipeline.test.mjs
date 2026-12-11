@@ -74,6 +74,18 @@ test("a catalog headline becomes a first-glance Story hook without changing the 
   assert.match(rendered.svg, /viewBox="0 0 1080 1920"/);
   assert.ok(rendered.svg.indexOf("Never been one to") < rendered.svg.indexOf("<image"));
 });
+
+test("a rejected headline changes both the hook and product placement", () => {
+  const draft = { imageUrl: photo, design: canvas("Louis Vuitton Neverfull MM, Beige Clair") };
+  const item = { title: "Louis Vuitton Neverfull MM, Beige Clair (LY795)" };
+  const first = styleReviewDraft(draft, item);
+  const second = styleReviewDraft(draft, item, { plan: { reviewId: "review" },
+    votes: [{ action: "reject_creative", reviewId: "review", headline: first.design.headline }] });
+  assert.equal(second.design.headline, "Bring the extra layer.");
+  assert.equal(second.design.valueProp, "Room for daily essentials");
+  assert.match(presentCreative(first).svg, /<image [^>]*y="594"/);
+  assert.match(presentCreative(second).svg, /<image [^>]*y="200"/);
+});
 const product = (id, days) => ({
   id, title: id, stock: 1, image: { url: photo }, createdAt: new Date(Date.now() - days * 86_400_000).toISOString(),
   price: { amount: "400.00", currencyCode: "USD" },

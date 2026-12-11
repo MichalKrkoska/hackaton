@@ -15,7 +15,7 @@ export class ReviewError extends Error {
 function preview(row, state, candidate, adPlan) {
   return {
     status: "ready", reviewId: state.plan.reviewId, product: row.product,
-    creative: presentCreative(styleReviewDraft(candidate.creative, row.product)),
+    creative: presentCreative(styleReviewDraft(candidate.creative, row.product, state)),
     activeCreative: state.approved ? presentCreative(state.approved) : null,
     ...(adPlan ? { adPlan } : {}),
   };
@@ -72,7 +72,7 @@ export async function recordDecision(context, input) {
       verified = true;
     }
 
-    const next = decide(state, styleReviewDraft(candidate.creative, row.product), action, Date.now(), context.oasis.triageConfigured);
+    const next = decide(state, styleReviewDraft(candidate.creative, row.product, state), action, Date.now(), context.oasis.triageConfigured);
     if (!(await saveReview(CreativeProduct, row, next))) continue;
     return { decision: action, ...await nextReview(context, action === "reject_creative" ? row.id : undefined) };
   }

@@ -258,7 +258,9 @@ function creatorJob(row, week, candidate, candidates) {
       visualDirection: candidate.direction ?? (candidate.variant === 0
         ? "Use the most suitable presentation for the template."
         : "Vary the typography, spacing, and item-specific copy while keeping the reference layout and hook."),
-      earlierVisuals: other.flatMap(({ id, templateId, design }) => design ? [{ id, templateId, design }] : []),
+      earlierVisuals: other.flatMap(({ id, templateId, creative }) =>
+        creative?.design ? [{ id, templateId, design: creative.design }] : []
+      ),
       feedback: (row.state.votes ?? []).slice(-12),
       approved: row.state.approved?.design ?? null,
     },
