@@ -150,7 +150,8 @@ export default function ProductCard({ card, saving, onDecision }) {
                 <span className="story-sponsor"><Instagram size={15} aria-hidden="true" /> Sponsored</span>
               </div>
               <div className="story-art" data-portrait={creative.height > creative.width || undefined}>
-                {asset || <span className="no-image"><ImageOff aria-hidden="true" /> Creative unavailable</span>}
+                {creative.html ? <iframe title="Ad artwork" sandbox="" tabIndex={-1} srcDoc={creative.html} />
+                  : asset || <span className="no-image"><ImageOff aria-hidden="true" /> Creative unavailable</span>}
               </div>
               <span className="phone-home" aria-hidden="true" />
             </div>

@@ -21,11 +21,12 @@ function validPhoto(input) {
   return url?.origin === "https://cdn.shopify.com" && !url.username && !url.password;
 }
 
-export async function createPreviewUrl({ design, imageUrl, storyColorway, productTitle, reviewStory, reviewVariation }, appId, secret) {
+export async function createPreviewUrl({ design, imageUrl, sceneImageUrl, storyColorway, productTitle, reviewStory, reviewVariation }, appId, secret) {
   if (!appId || !/^[a-f0-9]{24}$/i.test(appId) || !secret || !validPhoto(imageUrl)) return null;
   const payload = encode(encoder.encode(JSON.stringify({
-    design, imageUrl, storyColorway, productTitle, reviewStory, reviewVariation, expiresAt: Date.now() + TTL,
+    design, imageUrl, sceneImageUrl, storyColorway, productTitle, reviewStory, reviewVariation, expiresAt: Date.now() + TTL,
   })));
+  if (payload.length > 10_500) return null;
   const signature = encode(new Uint8Array(await crypto.subtle.sign("HMAC", await signingKey(secret),
     encoder.encode(`stockroom-preview:${appId}:${payload}`))));
   return `https://stockroom-90b2d99a.base44.app/functions/creative-preview?p=${payload}&s=${signature}`;
@@ -36,7 +37,7 @@ export async function readPreview(url, appId, secret) {
   const payload = params.get("p");
   const signature = params.get("s");
   if (!appId || !secret || !payload || !signature ||
-      !/^[\w-]{1,6500}$/.test(payload) || !/^[\w-]{43}$/.test(signature)) return null;
+      !/^[\w-]{1,10500}$/.test(payload) || !/^[\w-]{43}$/.test(signature)) return null;
   try {
     const valid = await crypto.subtle.verify("HMAC", await signingKey(secret), decode(signature),
       encoder.encode(`stockroom-preview:${appId}:${payload}`));
@@ -44,7 +45,8 @@ export async function readPreview(url, appId, secret) {
     const creative = JSON.parse(new TextDecoder().decode(decode(payload)));
     const design = readCreative(creative.design);
     if (!design || !validPhoto(creative.imageUrl) || !(creative.expiresAt > Date.now())) return null;
-    return presentCreative({ ...creative, design }).svg;
+    const rendered = presentCreative({ ...creative, design });
+    return rendered.html ?? rendered.svg;
   } catch {
     return null;
   }

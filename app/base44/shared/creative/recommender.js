@@ -24,6 +24,7 @@ export function rankProducts(rows, now = Date.now()) {
 function readyCandidate(state) {
   const ready = usableCandidates(state).filter(({ status }) => status === "ready");
   return ready.find(({ id }) => id === state.plan?.currentId)
+    ?? ready.find(({ creative }) => creative?.design.html)
     ?? ready.find(({ creative }) => creative?.design.artboard) ?? ready[0];
 }
 
@@ -35,6 +36,7 @@ export function recommendReview(rows, rowId) {
   });
   return ready.find(({ row }) => row.id === rowId)
     ?? ready.find(({ row, candidate }) => row.state.plan.currentId === candidate.id)
+    ?? ready.find(({ candidate }) => candidate.creative?.design.html)
     ?? ready.find(({ candidate }) => candidate.creative?.design.artboard)
     ?? ready.find(({ row }) => row.state.plan.reviewId)
     ?? ready[0]

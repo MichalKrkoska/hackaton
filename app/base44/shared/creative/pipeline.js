@@ -5,11 +5,13 @@ import { compareAndSet, listRows, productRow, saveReview, weekRow } from "./stor
 import { recentTrends, saveTrends } from "./trends.js";
 import { saveTrendingTopics, storeResearchLeads } from "./trending-topics.js";
 import { styleReviewDraft } from "./visual.js";
+import { sceneUrl } from "./html-ad.js";
 
 const JOB_TIMEOUT = 12 * 60_000;
 const RESEARCH_TIMEOUT = 20 * 60_000;
 const RESEARCH_INTERVAL = 60 * 60_000;
 const RESEARCH_RETRY_DELAY = 10 * 60_000;
+const SCENE_LEASE = 6 * 60_000;
 
 function weekKey() {
   const date = new Date();
@@ -66,11 +68,12 @@ function workPending(state) {
 
 function needsDesignRefresh(state) {
   const { plan } = state;
-  return plan && !plan.closed && !plan.initialMatch && !plan.designMatch && !plan.refreshingDesigns &&
+  return plan && !plan.closed && !plan.initialMatch && !plan.designMatch &&
+    (!plan.refreshingDesigns || !workPending(state)) &&
     !plan.rematch && !plan.rematchNeeded &&
     !plan.researchGap && plan.designVersion !== DESIGN_VERSION &&
     usableCandidates(state).some(({ creative, status }) =>
-      status === "ready" && !creative?.design?.artboard
+      status === "ready" && !creative?.design?.html
     );
 }
 
@@ -310,18 +313,23 @@ function completeCreative(candidate, creative, previewStatus) {
   delete candidate.request;
   delete candidate.previewDraft;
   delete candidate.previewRevision;
+  delete candidate.sceneDraft;
+  delete candidate.sceneStartedAt;
 }
 
-function artboardClashes(design, candidates, id) {
+function designClash(design, candidates, id) {
+  const previousDesigns = candidates.filter((item) => item.id !== id)
+    .map((item) => item.previewDraft?.design ?? item.sceneDraft?.design ?? item.creative?.design);
+  if (design.html) {
+    return previousDesigns.find((other) => other?.html && other.html === design.html);
+  }
   const signature = ({ artboard, background }) => {
     const photo = artboard.find(({ kind }) => kind === "photo");
     const { font } = artboard.find(({ kind }) => kind === "headline");
     return { photo, font, background };
   };
   const next = signature(design);
-  return candidates.filter((item) => item.id !== id)
-    .map((item) => item.previewDraft?.design ?? item.creative?.design)
-    .filter((other) => other?.artboard)
+  return previousDesigns.filter((other) => other?.artboard)
     .find((other) => {
       const previous = signature(other);
       const samePosition = Math.abs(previous.photo.x - next.photo.x) < 100 &&
@@ -334,6 +342,39 @@ function artboardClashes(design, candidates, id) {
       const sameColor = Math.hypot(...colors) < 85;
       return Number(samePosition) + Number(sameColor) + Number(previous.font === next.font) >= 2;
     });
+}
+
+async function finishDraft(context, state, candidate, draft) {
+  if (context.makeCreativePreview && await previewJob(context, state, candidate, draft, 0)) return;
+  completeCreative(candidate, draft, context.makeCreativePreview ? "unavailable" : undefined);
+}
+
+async function generateScene(context, firstRow) {
+  const entity = context.entities.CreativeProduct;
+  const candidate = usableCandidates(firstRow.state).find(item => item.sceneDraft &&
+    (!item.sceneStartedAt || Date.now() - item.sceneStartedAt >= SCENE_LEASE));
+  if (!candidate) return false;
+  const startedAt = Date.now();
+  const previousStart = candidate.sceneStartedAt;
+  candidate.sceneStartedAt = startedAt;
+  if (!(await saveReview(entity, firstRow, firstRow.state))) return true;
+  // An interrupted generation falls back to the HTML palette rather than spending credits twice.
+  const image = previousStart || !context.generateCreativeScene ? null :
+    await context.generateCreativeScene(candidate.sceneDraft.design.scenePrompt).then(sceneUrl).catch(() => null);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const saved = await entity.get(firstRow.id);
+    if (!saved) return true;
+    const row = productRow(saved);
+    const pending = usableCandidates(row.state).find(({ id, sceneStartedAt }) =>
+      id === candidate.id && sceneStartedAt === startedAt);
+    if (!pending?.sceneDraft) return true;
+    const draft = { ...pending.sceneDraft, ...(image ? { sceneImageUrl: image.href } : {}) };
+    delete pending.sceneDraft;
+    delete pending.sceneStartedAt;
+    await finishDraft(context, row.state, pending, draft);
+    if (await saveReview(entity, row, row.state)) return true;
+  }
+  return true;
 }
 
 export async function advanceProduct(context, productId, knownWeeks) {
@@ -359,6 +400,7 @@ export async function advanceProduct(context, productId, knownWeeks) {
     row.revision++;
   }
   if (plan.closed) return;
+  if (await generateScene(context, row)) return true;
   const week = weeks.find((item) => item.week === plan.week);
   if (!week) return;
 
@@ -398,7 +440,7 @@ export async function advanceProduct(context, productId, knownWeeks) {
   const matchKey = plan.initialMatch ? "initialMatch" : plan.designMatch ? "designMatch" : "rematch";
   const match = plan[matchKey];
   const triage = plan.triage;
-  const candidates = usableCandidates(state).filter((candidate) => candidate.status === "generating");
+  const candidates = usableCandidates(state).filter((candidate) => candidate.status === "generating" && !candidate.sceneDraft);
   const [matched, rendered, triaged] = await Promise.all([
     match ? runJobs(context.oasis, "matchmaker", [match]) : new Map(),
     candidates.length ? runJobs(context.oasis, "creator", candidates.map(({ request }) => request)) : new Map(),
@@ -448,7 +490,7 @@ export async function advanceProduct(context, productId, knownWeeks) {
         completeCreative(candidate, draft, "accepted");
       } else if (decision === "revise" && design && candidate.previewRevision === 0 &&
           (!candidate.request.payload.designRefresh ||
-            (design.artboard && !artboardClashes(design, plan.candidates, candidate.id)))) {
+            ((design.artboard || design.html) && !designClash(design, plan.candidates, candidate.id)))) {
         design.composition ??= draft.design.composition;
         const { reviewStory: _reviewStory, ...base } = draft;
         const revised = { ...base, design };
@@ -461,11 +503,12 @@ export async function advanceProduct(context, productId, knownWeeks) {
       continue;
     }
     if (candidate.request.payload.designRefresh && result.value?.status !== "no_fit") {
-      const resembling = design?.artboard ? artboardClashes(design, plan.candidates, candidate.id) : null;
-      if (!design?.artboard || resembling) {
+      const custom = design?.html || design?.artboard;
+      const resembling = custom ? designClash(design, plan.candidates, candidate.id) : null;
+      if (!custom || resembling) {
         if (!candidate.request.payload.diversityRetry) {
           candidate.request = job({ ...candidate.request.payload, diversityRetry: true, resembling,
-            visualDirection: "Submit a complete artboard with a different dominant color, headline font, and photo placement or rotation." });
+            visualDirection: "Submit a complete HTML design with a different dominant color, headline font, and photo placement or rotation." });
         } else completeCreative(candidate, null);
         continue;
       }
@@ -483,9 +526,9 @@ export async function advanceProduct(context, productId, knownWeeks) {
     const sibling = plan.candidates.find((item) =>
       item.id !== candidate.id && item.templateId === candidate.templateId && item.creative
     );
-    if (design && !design.composition && !design.artboard && template.visualLayout) {
+    if (design && !design.composition && !design.artboard && !design.html && template.visualLayout) {
       design.layout = template.visualLayout;
-    } else if (design && !design.composition && !design.artboard && sibling?.creative.design.layout === design.layout) {
+    } else if (design && !design.composition && !design.artboard && !design.html && sibling?.creative.design.layout === design.layout) {
       design.layout = design.layout === "split" ? "editorial" : "split";
     }
     const creative = design && {
@@ -494,8 +537,10 @@ export async function advanceProduct(context, productId, knownWeeks) {
       imageUrl: candidate.request.payload.product.image.url, design, sourceUrls: template.sources,
       offer: candidate.request.payload.product.price,
     };
-    if (creative && context.makeCreativePreview && await previewJob(context, state, candidate, creative, 0)) continue;
-    completeCreative(candidate, creative, context.makeCreativePreview ? "unavailable" : undefined);
+    if (creative?.design.scenePrompt && context.generateCreativeScene) {
+      candidate.sceneDraft = creative;
+    } else if (creative) await finishDraft(context, state, candidate, creative);
+    else completeCreative(candidate, null);
   }
 
   const triageResult = triage && triaged.get(triage.id);
@@ -505,9 +550,10 @@ export async function advanceProduct(context, productId, knownWeeks) {
   } else if (triageResult) plan.triage = triageResult;
 
   if (!plan.initialMatch) {
-    if (plan.refreshingDesigns && plan.candidates.some(({ status, creative }) => status === "ready" && creative?.design?.artboard)) {
+    if (plan.refreshingDesigns && plan.candidates.some(({ status, creative, designVersion }) =>
+      status === "ready" && designVersion === plan.designVersion && (creative?.design?.html || creative?.design?.artboard))) {
       plan.candidates = plan.candidates.map(candidate =>
-        candidate.id !== plan.currentId && candidate.status === "ready" && !candidate.creative?.design?.artboard
+        candidate.id !== plan.currentId && candidate.status === "ready" && candidate.designVersion !== plan.designVersion
           ? { ...candidate, status: "retired" } : candidate
       );
     }

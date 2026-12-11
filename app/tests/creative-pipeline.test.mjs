@@ -65,6 +65,30 @@ const canvas = (headline) => ({
   layout: "hero", background: "#111111", foreground: "#eeeeee", accent: "#888888", style: "simple",
 });
 const photo = "https://cdn.shopify.com/example.jpg";
+const scenery = "https://assets.example.com/generated-scene.png";
+const htmlLayout = [
+  '<scene-image style="position:absolute;inset:0"></scene-image>',
+  '<h1 style="position:absolute;left:8%;top:8%;font:900 12cqw Impact, sans-serif;transform:rotate(-4deg)">{{headline}}</h1>',
+  '<product-photo style="position:absolute;top:31%;left:10%;width:80%;height:52%;transform:rotate(6deg)"></product-photo>',
+  '<p style="position:absolute;bottom:12%;left:9%">{{valueProp}}</p>',
+  '<strong style="position:absolute;bottom:7%;left:9%">{{cta}}</strong>',
+].join("");
+
+test("HTML artwork permits layered type and keeps imagery and content constrained", () => {
+  const design = readCreative({ ...canvas("A gift with & history"), valueProp: "Original finish", html: htmlLayout });
+  const draft = styleReviewDraft({ design, imageUrl: photo, sceneImageUrl: scenery }, { title: 'Vintage "Archive" Tote' });
+  const { html } = presentCreative(draft);
+  assert.match(html, /default-src 'none'; img-src https:\/\/cdn\.shopify\.com https:\/\/assets\.example\.com/);
+  assert.match(html, /class="product-photo"[^>]+object-position|class="product-photo"[^>]+rotate\(6deg\)/);
+  assert.match(html, /A gift with &amp; history/);
+  assert.ok(html.indexOf(scenery) < html.indexOf(photo));
+  for (const unsafe of [
+    '<script>window.top.location="https://example.com"</script>', '<img src="https://example.com">',
+    '<div style="background:url(https://example.com)"></div>', '<div onclick="doSomething()"></div>',
+  ]) {
+    assert.equal(readCreative({ ...design, html: htmlLayout + unsafe }).html, undefined);
+  }
+});
 
 test("free-form artwork keeps the real photo and supports rotated layers and different fonts", () => {
   const artboard = [
@@ -237,6 +261,33 @@ test("the worker replaces unshown legacy drafts, keeps the active card, and retr
   });
   assert.equal(second.creative.design.headline, "The box has competition.");
   assert.equal(second.creative.imageUrl, photo);
+});
+
+test("the creator can request one generated scene and its signed preview keeps the separate original photo", async () => {
+  const { entities, context, calls, settle } = await fixture();
+  const row = entities.CreativeProduct.records().find(({ shopify_id }) => shopify_id === "older");
+  row.review = "{}";
+  const prompts = [];
+  context.makeCreativePreview = (draft) => createPreviewUrl(draft, "a".repeat(24), "test-key");
+  context.generateCreativeScene = async (prompt) => { prompts.push(prompt); return scenery; };
+  context.oasis.replies = async (role, ids) => new Map(calls
+    .filter(call => call.role === role && ids.has(call.id))
+    .map(({ id, payload }) => {
+      if (role === "matchmaker") return [id, { matches: [{
+        templateId: payload.templates[0].id, reason: "Fits", concept: "gift", hook: "A gift with history", visualBrief: "Graphic backdrop",
+      }] }];
+      if (payload.previewReview) return [id, { previewDecision: "accept" }];
+      return [id, { ...canvas("A gift with history"), valueProp: "Original finish", html: htmlLayout,
+        scenePrompt: "Red velvet curtain, wide folds and warm light, empty center" }];
+    }));
+  for (let i = 0; i < 3; i++) await settle();
+  const first = await nextReview(context);
+  assert.deepEqual(prompts, ["Red velvet curtain, wide folds and warm light, empty center"]);
+  assert.equal(first.creative.imageUrl, photo);
+  assert.equal(first.creative.sceneImageUrl, scenery);
+  assert.equal(first.creative.previewStatus, "accepted");
+  const signed = calls.find(call => call.payload.previewReview)?.payload.previewReview.url;
+  assert.equal(await readPreview(signed, "a".repeat(24), "test-key"), first.creative.html);
 });
 
 test("oldest product first, original photo, reload, rejection, rematch and opt-out", async () => {

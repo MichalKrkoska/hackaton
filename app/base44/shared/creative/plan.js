@@ -1,7 +1,7 @@
 const THREE_DAYS = 3 * 86_400_000;
 const WARM_COUNT = 3;
 
-export const DESIGN_VERSION = 2;
+export const DESIGN_VERSION = 3;
 
 export function latestVote(state, reviewId, creativeId) {
   return (state.votes ?? []).findLast((vote) => vote.reviewId === reviewId && vote.creativeId === creativeId);
@@ -31,7 +31,8 @@ export function usableCandidates(state) {
 export function fillCandidates(state, matches) {
   const plan = state.plan;
   const candidates = [...plan.candidates];
-  const currentBatch = (candidate) => !plan.refreshingDesigns || candidate.designVersion === DESIGN_VERSION;
+  if (plan.designMatch) return candidates;
+  const currentBatch = (candidate) => !plan.refreshingDesigns || candidate.designVersion === plan.designVersion;
   let count = usableCandidates(state).filter(currentBatch).length;
   for (const match of matches) {
     const used = candidates.filter((candidate) => candidate.templateId === match.templateId && currentBatch(candidate));

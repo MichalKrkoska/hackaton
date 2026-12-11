@@ -24,6 +24,12 @@ export async function adminContext(request: Request) {
     oasis: oasisClient((name: string) => secrets.get(name)),
     makeCreativePreview: (creative: Parameters<typeof createPreviewUrl>[0]) =>
       createPreviewUrl(creative, request.headers.get("Base44-App-Id"), secrets.get("OASIS_API_KEY")),
+    async generateCreativeScene(description: string) {
+      const { url } = await client.asServiceRole.integrations.Core.GenerateImage({
+        prompt: `Create only scenery for a 9:16 luxury resale advertisement. The real listing photograph is added as a separate layer later. Leave space for it. No merchandise being advertised, lettering, branding, logos, rating stars, prices, or calls to action. Scene: ${description}`,
+      });
+      return url;
+    },
     fetchTrendingTopics: loadTrendingTopics,
     fetchCatalog: (includeCost = false) => listShopifyCatalog(...shopifyCredentials(), includeCost),
     adPlan: readAdPlan(secrets.get("STOCKGONE_AD_PLAN")),

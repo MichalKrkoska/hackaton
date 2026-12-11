@@ -1,6 +1,7 @@
 import { isCatalogHeadline } from "./agents.js";
 import { colorways } from "./colorways.js";
 import { artboardLayers } from "./artboard.js";
+import { renderAdHtml } from "./html-ad.js";
 
 const positions = {
   hero: { photo: [64, 176, 952, 696], title: [64, 116], cta: [64, 975] },
@@ -83,7 +84,7 @@ export function styleReviewDraft(creative, product, state = {}) {
   if (creative.reviewStory === "composition-v1") return creative;
   const { design } = creative;
   const title = product.title;
-  if (design.composition || design.artboard) {
+  if (design.composition || design.artboard || design.html) {
     return { ...creative, productTitle: title, reviewStory: "composition-v1",
       storyColorway: design.colorway, design };
   }
@@ -307,6 +308,8 @@ function reviewStoryboard(creative) {
 }
 
 export function presentCreative(creative) {
+  const html = creative.design.html && renderAdHtml(creative);
+  if (html) return { ...creative, html, width: 1080, height: 1920 };
   if (creative.reviewStory === "composition-v1") return compositionStory(creative);
   if (["hook-first", "swipe-v2", "swipe-v3"].includes(creative.reviewStory)) return hookFirstStory(creative);
   if (creative.reviewStory) return reviewStoryboard(creative);
