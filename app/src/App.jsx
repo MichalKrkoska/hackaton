@@ -66,7 +66,9 @@ export default function App() {
   const loadResearch = useCallback(async () => {
     const id = ++researchRequest.current;
     try {
-      const { data } = await base44.functions.invoke('research-status', {});
+      const data = isSampleReview
+        ? (await import('./sampleResearch')).sampleResearch
+        : (await base44.functions.invoke('research-status', {})).data;
       if (id === researchRequest.current) setResearch(data);
     } catch {
       if (id === researchRequest.current) setResearch({ status: 'error' });
@@ -94,7 +96,7 @@ export default function App() {
   }, [loadResearch, loadReview, screen]);
 
   useEffect(() => {
-    if (screen === 'review' && isSampleReview) return;
+    if (isSampleReview) return;
     const interval = screen === 'review' && review.status === 'empty' ? 30_000 : 8_000;
     if (screen === 'review' && review.status !== 'not_ready' && review.status !== 'empty') return;
     const timer = window.setInterval(screen === 'review' ? loadReview : loadResearch, interval);

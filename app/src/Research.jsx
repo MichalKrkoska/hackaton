@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowUpRight, Image, ScanSearch } from 'lucide-react';
 import { safeHttps } from './creative';
 
-const labels = { idle: 'Awaiting first run', queued: 'Queued', running: 'Researching', completed: 'Completed', failed: 'Run failed' };
+const labels = { idle: 'Awaiting first run', queued: 'Queued', running: 'Researching', completed: 'Completed', failed: 'Run failed', snapshot: 'Saved examples' };
 const sourceLibrary = [
   ['Meta Ad Library', 'https://www.facebook.com/ads/library/'],
   ['TikTok Top Ads', 'https://ads.tiktok.com/business/creativecenter/inspiration/topads/pc/en'],
@@ -94,7 +94,7 @@ function ReferenceAd({ ad }) {
           {' · '}
           <a className="listing" href={safeHttps(ad.popularity.comparisonUrl)} target="_blank" rel="noreferrer">View comparison</a>
         </p> : <p>Popularity rank unavailable</p>}
-        <p className="reference-caption">{ad.caption}</p>
+        {ad.caption && <p className="reference-caption">{ad.caption}</p>}
       </div>
     </div>
   );
