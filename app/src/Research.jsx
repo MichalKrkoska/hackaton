@@ -103,7 +103,7 @@ export default function Research({ research, creative }) {
         )) : (
           <div className="research-empty">
             <ScanSearch size={22} aria-hidden="true" />
-            <p>{error ? 'Couldn’t load research. Refresh to try again.' : loading ? 'Oasis is checking ad references.' : 'No ad references yet.'}</p>
+            <p>{error ? 'Couldn’t load research. We’ll retry shortly.' : loading ? 'Oasis is checking ad references.' : 'No ad references yet.'}</p>
           </div>
         )}
       </section>

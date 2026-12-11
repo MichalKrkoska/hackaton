@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, RefreshCw, Shield, X } from 'lucide-react';
+import { Check, Shield, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { base44 } from '@/api/base44Client';
 import ProductCard from '@/ProductCard';
@@ -59,8 +59,9 @@ export default function App() {
   }, [loadResearch, loadReview, screen]);
 
   useEffect(() => {
-    if (screen === 'review' && review.status !== 'not_ready') return;
-    const timer = window.setInterval(screen === 'review' ? loadReview : loadResearch, 8000);
+    const interval = screen === 'review' && review.status === 'empty' ? 30_000 : 8_000;
+    if (screen === 'review' && review.status !== 'not_ready' && review.status !== 'empty') return;
+    const timer = window.setInterval(screen === 'review' ? loadReview : loadResearch, interval);
     return () => window.clearInterval(timer);
   }, [loadResearch, loadReview, review.status, screen]);
 
@@ -114,9 +115,6 @@ export default function App() {
             <a href="#review" aria-current={screen === 'review' ? 'page' : undefined}>Review</a>
             <a href="#research" aria-current={screen === 'research' ? 'page' : undefined}>Research</a>
           </nav>
-          <button className="button button--inverse refresh" aria-label="Refresh" onClick={screen === 'review' ? loadReview : loadResearch} disabled={saving}>
-            <RefreshCw size={16} aria-hidden="true" /> <span>Refresh</span>
-          </button>
         </div>
       </header>
       <main className="deck">
