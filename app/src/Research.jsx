@@ -132,6 +132,8 @@ export default function Research({ research, creative }) {
           <article className="reference" key={reference.id}>
             <div>
               <h3>{reference.title}</h3>
+              {reference.hook && <p><strong>Opening hook</strong> · {reference.hook.opening}</p>}
+              {reference.hook && <p>{reference.hook.reason}</p>}
               {reference.signal && <p className="research-signal">{reference.signal}</p>}
               {reference.pattern && <p>{reference.pattern}</p>}
             </div>

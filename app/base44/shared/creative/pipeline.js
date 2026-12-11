@@ -20,7 +20,7 @@ function job(payload) {
 }
 
 function hasRankedResearchRequest(week) {
-  return week?.request?.payload?.requireRankedAds === true;
+  return week?.request?.payload?.requireHookEvidence === true;
 }
 
 async function runJobs(oasis, role, jobs, timeout = JOB_TIMEOUT) {
@@ -157,7 +157,7 @@ async function advanceResearch(context, week) {
   };
   let status = week.status;
   if (update.done) {
-    const templates = readTemplates(update.value, { requireRanked: true });
+    const templates = readTemplates(update.value, { requireRanked: true, requireHook: true });
     const searched = Boolean(templates) ||
       (Array.isArray(update.value?.templates) && update.value.templates.length === 0);
     research.lastSearchAt = new Date().toISOString();

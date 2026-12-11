@@ -46,6 +46,7 @@ const template = (id) => ({
   id, name: id, pattern: "Item first", evidence: "Observed test reference",
   visualLayout: id === "editorial" ? "editorial" : "hero",
   captionPattern: "Take [item] to the match.",
+  hook: { opening: "Shop the archive.", placement: "caption", device: "reveal", reason: "The ad opens by promising access to archival stock." },
   ads: [{
     sourceUrl: "https://www.facebook.com/ads/library/?id=123", visualUrl: "https://scontent.fbcdn.net/ad.jpg",
     advertiser: "Example Resale", caption: "Shop the archive.", metric: "reach", value: "25,000", period: "Last 7 days",
@@ -274,6 +275,7 @@ test("research is stored in the trend library before matching", async () => {
   assert.equal(source.referenceAd.caption, template("editorial").ads[0].caption);
   assert.equal(source.referenceAd.visualUrl, template("editorial").ads[0].visualUrl);
   assert.equal(source.captionPattern, "Take [item] to the match.");
+  assert.equal(source.hook.opening, "Shop the archive.");
 });
 
 test("new patterns require an ad with a listing, an image, a caption and a popularity signal", () => {
@@ -288,6 +290,8 @@ test("new patterns require an ad with a listing, an image, a caption and a popul
   assert.equal(readTemplates({ templates: [{ ...reference, ads: incomplete }] }, { requireAds: true }), null);
   assert.equal(readTemplates({ templates: [{ ...reference, ads: [{ ...ad, popularity: undefined }] }] }, { requireRanked: true }), null);
   assert.equal(readTemplates({ templates: [{ ...reference, ads: [{ ...ad, popularity: { ...ad.popularity, rank: 3 } }] }] }, { requireRanked: true }), null);
+  assert.equal(readTemplates({ templates: [{ ...reference, hook: { ...reference.hook, opening: "Invented hook" } }] },
+    { requireRanked: true, requireHook: true }), null);
 });
 
 test("Oasis results are read from the thread of the original request", async (t) => {

@@ -6,7 +6,8 @@ export function trendCutoff() {
 
 export async function recentTrends(entity) {
   const records = await entity.filter({ last_seen: { $gte: trendCutoff() } }, "-last_seen", 60);
-  return (readTemplates({ templates: records.map(({ template }) => JSON.parse(template)) }, { requireRanked: true }) ?? [])
+  const templates = records.map(({ template }) => JSON.parse(template));
+  return (readTemplates({ templates }, { requireRanked: true, requireHook: true }) ?? [])
     .map(({ ads, ...pattern }) => ({ ...pattern, referenceAd: ads[0] }));
 }
 

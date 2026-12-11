@@ -33,6 +33,7 @@ export default async function researchStatus(request: Request): Promise<Response
         title: template.name,
         signal: template.evidence,
         pattern: template.pattern,
+        hook: template.hook ?? null,
         sources: template.sources,
         ads: template.ads ?? [],
       })),
