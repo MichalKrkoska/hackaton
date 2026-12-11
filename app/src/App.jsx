@@ -131,7 +131,7 @@ export default function App() {
       <main className="deck">
         {screen === 'research' ? <Research research={research} creative={card?.creative} /> : (
           <section className="review" aria-labelledby="review-heading">
-            <header className="section-heading"><h1 id="review-heading">Review creatives</h1></header>
+            <h1 id="review-heading" className="sr-only">Review</h1>
             {review.status === 'loading' && <div className="status" role="status">Loading your queue…</div>}
             {review.status === 'signin' && <div className="status"><p>Sign in to view your queue.</p><button className="button button--primary" onClick={() => base44.auth.redirectToLogin(window.location.href)}>Sign in</button></div>}
             {review.status === 'forbidden' && <div className="status">A StockGone admin account is needed to review creatives.</div>}

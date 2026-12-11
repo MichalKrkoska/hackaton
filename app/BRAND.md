@@ -22,7 +22,7 @@ Set headings, the wordmark, and prominent figures in **Space Grotesk**. Use **In
 ## Reusable patterns
 
 - **App shell.** Set **StockGone** in white on the black masthead with a small green right arrow immediately after the wordmark. Use the arrow on ink for the browser tab icon. Place app-wide actions in the header.
-- **Creative review.** Show one finished ad at a time. Give **Cash freed up** the largest type and **Gross profit** the next largest. Show the product details and figures beside the ad on desktop and above it on mobile. Reveal **Reject ad** and **Approve ad** stamps during the drag. Keep the equivalent buttons visible with **Keep product** in the center.
+- **Creative review.** Show one finished ad at a time in a draggable phone with a Story preview. Keep the entire creative visible. Give **Cash freed up** the largest type and **Gross profit** the next largest. Show the product details and figures beside the phone on desktop and above it on mobile. Reveal **Reject ad** and **Approve ad** stamps during the drag. Keep all three actions directly below the phone, with **Keep product** in the center.
 - **Research.** Show the original Oasis avatars in color. Use a flat green fill for the status dot and moving handoff dots during an active run. Give each ad reference a source link and its observed signal when available.
 - **Buttons.** Use `.button` for secondary actions, `.button--primary` for neutral primary actions, and `.button--approve` for approval. Use Lucide for functional icons alongside a label or an accessible name.
 - **Images:** Use the merchant’s original product photography. Preserve the item’s color, texture, and condition. Fit the photo without cropping out essential details.

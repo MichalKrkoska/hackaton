@@ -77,8 +77,8 @@ export default function Research({ research, creative }) {
 
   return (
     <section className="research" aria-labelledby="research-heading">
-      <header className="section-heading research-title">
-        <h1 id="research-heading">Research</h1>
+      <header className="research-credit">
+        <h1 id="research-heading" className="sr-only">Research</h1>
         <span className="powered-by"><img src="/oasis-mark.svg" alt="" /> Powered by Oasis</span>
       </header>
       <AgentWorkflow running={loading} />

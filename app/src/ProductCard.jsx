@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Check, ImageOff, Shield, X } from 'lucide-react';
+import { ArrowUpRight, Check, ImageOff, Instagram, MoveHorizontal, Shield, X } from 'lucide-react';
 import { motion, useIsPresent, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
 import { money, renderCreative, safeHttps } from './creative';
 
@@ -37,6 +37,7 @@ export default function ProductCard({ card, saving, onDecision }) {
   const budget = money(adPlan?.budget?.amount, adPlan?.budget?.currencyCode, { minimumFractionDigits: 0 });
   const asset = useMemo(() => renderCreative(creative.svg, creative.imageUrl), [creative.svg, creative.imageUrl]);
   const listing = safeHttps(product.url);
+  const storyBackdrop = /^#[0-9a-f]{6}$/i.test(creative.design?.background) ? creative.design.background : undefined;
 
   function trackDrag(_event, info) {
     const completion = swipeProgress(info.offset, threshold.current);
@@ -80,43 +81,56 @@ export default function ProductCard({ card, saving, onDecision }) {
           </dl>
           {listing && <a className="listing" href={listing} target="_blank" rel="noreferrer">View listing <ArrowUpRight size={14} aria-hidden="true" /></a>}
         </div>
-        <motion.div
-          className="creative"
-          aria-label="Ad creative"
-          style={{ x, rotate: reducedMotion ? 0 : rotate }}
-          drag={disabled ? false : 'x'}
-          dragConstraints={{ left: 0, right: 0 }}
-          dragElastic={0.86}
-          dragMomentum={false}
-          dragSnapToOrigin
-          onDragStart={(event) => {
-            event.preventDefault();
-            if (event.target instanceof Element) {
-              const width = event.target.closest('.creative')?.clientWidth;
-              if (width) threshold.current = width / 4;
-            }
-          }}
-          onDrag={trackDrag}
-          onDragEnd={finishDrag}
-        >
-          {asset || <span className="no-image"><ImageOff aria-hidden="true" /> Creative unavailable</span>}
-          <motion.span className="swipe-label swipe-label--left" style={{ opacity: left }} aria-hidden="true">
-            <X size={20} />{actions.reject_creative.label}
-          </motion.span>
-          <motion.span className="swipe-label swipe-label--right" style={{ opacity: right }} aria-hidden="true">
-            <Check size={20} />{actions.approve.label}
-          </motion.span>
-        </motion.div>
-      </div>
-      {budget && adPlan.placements?.length > 0 && <p className="ad-plan">
-        Proposed ad plan · {adPlan.placements.join(' + ')} · <strong>{budget} total budget</strong>
-      </p>}
-      <div className="decisions" aria-label="Ad decisions">
-        {Object.entries(actions).map(([action, { label, icon: Icon, button }]) => (
-          <button key={action} className={button} data-armed={armed === action || undefined} disabled={disabled} onClick={() => onDecision(action)}>
-            <Icon size={16} aria-hidden="true" />{label}
-          </button>
-        ))}
+        <div className="review-stage">
+          <p className="preview-placement"><Instagram size={15} aria-hidden="true" /> Instagram Stories preview</p>
+          <motion.div
+            className="creative"
+            aria-label="Ad creative"
+            style={{ x, rotate: reducedMotion ? 0 : rotate }}
+            drag={disabled ? false : 'x'}
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={0.86}
+            dragMomentum={false}
+            dragSnapToOrigin
+            onDragStart={(event) => {
+              event.preventDefault();
+              if (event.target instanceof Element) {
+                const width = event.target.closest('.creative')?.clientWidth;
+                if (width) threshold.current = width / 4;
+              }
+            }}
+            onDrag={trackDrag}
+            onDragEnd={finishDrag}
+          >
+            <div className="story-screen" style={{ '--story-backdrop': storyBackdrop }}>
+              <div className="story-top">
+                <span className="story-progress" aria-hidden="true" />
+                <span>Sponsored</span>
+              </div>
+              <div className="story-art">
+                {asset || <span className="no-image"><ImageOff aria-hidden="true" /> Creative unavailable</span>}
+              </div>
+              <span className="phone-home" aria-hidden="true" />
+            </div>
+            <motion.span className="swipe-label swipe-label--left" style={{ opacity: left }} aria-hidden="true">
+              <X size={20} />{actions.reject_creative.label}
+            </motion.span>
+            <motion.span className="swipe-label swipe-label--right" style={{ opacity: right }} aria-hidden="true">
+              <Check size={20} />{actions.approve.label}
+            </motion.span>
+          </motion.div>
+          <p className="swipe-instruction"><MoveHorizontal size={16} aria-hidden="true" /> Drag the phone left or right</p>
+          {budget && adPlan.placements?.length > 0 && <p className="ad-plan">
+            Proposed · {adPlan.placements.join(' + ')} · <strong>{budget} total budget</strong>
+          </p>}
+          <div className="decisions" aria-label="Ad decisions">
+            {Object.entries(actions).map(([action, { label, icon: Icon, button }]) => (
+              <button key={action} className={button} data-armed={armed === action || undefined} disabled={disabled} onClick={() => onDecision(action)}>
+                <Icon size={16} aria-hidden="true" />{label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     </motion.article>
   );
