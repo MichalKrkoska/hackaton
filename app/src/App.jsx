@@ -6,6 +6,16 @@ import ProductCard from '@/ProductCard';
 import Research from '@/Research';
 
 const screenFromHash = () => window.location.hash === '#research' ? 'research' : 'review';
+const isSampleReview = new URLSearchParams(window.location.search).get('samples') === '1';
+
+async function reviewRequestFor(name, input) {
+  if (isSampleReview) {
+    const { sampleReview } = await import('./sampleReview');
+    return sampleReview(name, input);
+  }
+  const { data } = await base44.functions.invoke(name, input);
+  return data;
+}
 
 const feedback = {
   approve: 'Creative approved and saved.',
@@ -28,7 +38,7 @@ export default function App() {
     if (pending.current) return;
     const id = ++reviewRequest.current;
     try {
-      const { data } = await base44.functions.invoke('review-next', {});
+      const data = await reviewRequestFor('review-next', {});
       if (id === reviewRequest.current) setReview(data);
     } catch (error) {
       if (id !== reviewRequest.current) return;
@@ -59,6 +69,7 @@ export default function App() {
   }, [loadResearch, loadReview, screen]);
 
   useEffect(() => {
+    if (screen === 'review' && isSampleReview) return;
     const interval = screen === 'review' && review.status === 'empty' ? 30_000 : 8_000;
     if (screen === 'review' && review.status !== 'not_ready' && review.status !== 'empty') return;
     const timer = window.setInterval(screen === 'review' ? loadReview : loadResearch, interval);
@@ -73,7 +84,7 @@ export default function App() {
     setSaving(true);
     setNotice('');
     try {
-      const { data } = await base44.functions.invoke('review-decision', {
+      const data = await reviewRequestFor('review-decision', {
         reviewId: card.reviewId,
         creativeId: card.creative.id,
         action,
@@ -126,7 +137,7 @@ export default function App() {
             {review.status === 'forbidden' && <div className="status">A StockGone admin account is needed to review creatives.</div>}
             {review.status === 'error' && <div className="status" role="alert"><p>Couldn’t load your queue.</p><button className="button button--primary" onClick={loadReview}>Retry</button></div>}
             {review.status === 'not_ready' && <div className="status caught-up"><h2>Preparing creatives</h2><p>Your next ad will appear here when it’s ready.</p><a className="listing" href="#research">View research</a></div>}
-            {review.status === 'empty' && <div className="status caught-up"><Check size={25} aria-hidden="true" /><h2>You’re caught up</h2><p>New creatives will appear here when they’re ready.</p></div>}
+            {review.status === 'empty' && <div className="status caught-up"><Check size={25} aria-hidden="true" /><h2>You’re caught up</h2>{isSampleReview ? <button className="button" onClick={() => window.location.reload()}>Start over</button> : <p>New creatives will appear here when they’re ready.</p>}</div>}
             <div className="card-stage">
               <AnimatePresence mode="wait" initial={false} custom={direction}>
                 {card && <ProductCard key={card.creative.id} card={card} saving={saving} onDecision={decide} />}
