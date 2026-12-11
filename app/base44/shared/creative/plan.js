@@ -99,7 +99,7 @@ export function decide(state, creative, action, now, triageEnabled = false) {
 }
 
 export function finishIfExhausted(state, now) {
-  if (state.plan.triage || state.plan.rematchNeeded || state.plan.rematch || usableCandidates(state).length) return;
+  if (state.plan.triage || state.plan.researchGap || state.plan.rematchNeeded || state.plan.rematch || usableCandidates(state).length) return;
   state.plan.closed = true;
   state.cooldownUntil = now + THREE_DAYS;
 }

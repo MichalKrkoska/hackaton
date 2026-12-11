@@ -1,0 +1,13 @@
+{
+  "name": "CreativeWorker",
+  "type": "object",
+  "properties": {
+    "lane": { "type": "string" },
+    "pulse": { "type": "string" },
+    "emitted_at": { "type": "integer" },
+    "lease_until": { "type": "integer", "default": 0 },
+    "revision": { "type": "integer", "default": 0 }
+  },
+  "required": ["lane", "pulse", "emitted_at"],
+  "rls": { "read": false, "create": false, "update": false, "delete": false }
+}

@@ -192,3 +192,95 @@ test("research is stored in the trend library before matching", async () => {
   const match = calls.find(({ role }) => role === "matchmaker");
   assert.deepEqual(match.payload.templates.map(({ id }) => id), trends.map(({ trend_key }) => trend_key));
 });
+
+test("continuous mode starts research again when a new source arrives", async () => {
+  const { context, entities, calls } = await fixture();
+  const readWeek = () => entities.CreativeWeek.records()[0];
+  const previous = readWeek();
+  const research = JSON.parse(previous.research);
+  await entities.CreativeWeek.updateMany({ id: previous.id, revision: previous.revision }, {
+    $set: { research: JSON.stringify({
+      ...research, nextProbeAt: 0, sourceFingerprint: "https://www.youtube.com/watch?v=old",
+    }) },
+    $inc: { revision: 1 },
+  });
+
+  context.fetchObservations = async () => [{ sourceUrl: "https://www.youtube.com/watch?v=new" }];
+  await drainJobs(context, { continuous: true });
+  await drainJobs(context, { continuous: true });
+  const searches = calls.filter(({ role }) => role === "researcher");
+  assert.equal(searches.length, 2);
+  assert.equal(searches[1].payload.observations[0].sourceUrl, "https://www.youtube.com/watch?v=new");
+  assert.equal(entities.CreativeTrend.records().length, 2);
+});
+
+test("worker claims each event once and hands off to a new pulse", async () => {
+  const { runPulse, wakeWorker } = await import("../base44/shared/creative/worker.js");
+  const CreativeWorker = entity();
+  const context = { entities: { CreativeWorker } };
+  const now = () => 1_000_000;
+  assert.equal((await wakeWorker(context, now())).status, "started");
+  const worker = structuredClone(CreativeWorker.records()[0]);
+  let drains = 0;
+  const options = { now, drain: async (_, { continuous }) => { assert.equal(continuous, true); drains++; } };
+  const results = await Promise.all([
+    runPulse(context, worker.id, worker.pulse, options),
+    runPulse(context, worker.id, worker.pulse, options),
+  ]);
+  assert.deepEqual(results.map(({ status }) => status).sort(), ["handed_off", "stale"]);
+  assert.equal(drains, 1);
+  assert.notEqual(CreativeWorker.records()[0].pulse, worker.pulse);
+  assert.equal((await wakeWorker(context, now())).status, "active");
+  assert.equal((await wakeWorker(context, now() + 120_000)).status, "resumed");
+});
+
+test("a matchmaker gap queues targeted research and gets handed back to the matchmaker", async () => {
+  const { context, entities, calls, catalog } = await fixture();
+  const originalReplies = context.oasis.replies;
+  context.oasis.replies = async (role, ids) => {
+    const results = await originalReplies(role, ids);
+    for (const call of calls.filter((item) => ids.has(item.id))) {
+      if (role === "matchmaker" && call.role === role &&
+          call.payload.product.id === "handoff" && !call.payload.researcherHandoff) {
+        results.set(call.id, { matches: [], gap: "Find evidence for a strap-led composition." });
+      }
+    }
+    return results;
+  };
+  catalog.push(product("handoff", 10));
+  await syncCatalog(context);
+  const record = entities.CreativeProduct.records().find(({ shopify_id }) => shopify_id === "handoff");
+  await advanceProduct(context, record.id);
+  await advanceProduct(context, record.id);
+  assert.match(productRow(entities.CreativeProduct.get(record.id)).state.plan.researchGap.reason, /strap-led/);
+  assert.equal(calls.filter(({ role }) => role === "researcher").length, 1);
+  for (let i = 0; i < 4; i++) await drainJobs(context, { continuous: true });
+  const researched = calls.find(({ role, payload }) => role === "researcher" && payload.matchmakerRequests?.length);
+  assert.match(researched.payload.matchmakerRequests[0].reason, /strap-led/);
+  assert.ok(calls.some(({ role, payload }) => role === "matchmaker" &&
+    payload.product.id === "handoff" && payload.researcherHandoff?.requestId));
+});
+
+test("a creator no-fit hands its reason to the matchmaker and excludes the failed template", async () => {
+  const { context, entities, calls, catalog } = await fixture();
+  const originalReplies = context.oasis.replies;
+  context.oasis.replies = async (role, ids) => {
+    const results = await originalReplies(role, ids);
+    for (const call of calls.filter((item) => ids.has(item.id))) {
+      if (role === "creator" && call.role === role && call.payload.product.id === "no-fit" &&
+          call.payload.template.id === "editorial") {
+        results.set(call.id, { status: "no_fit", reason: "Listing image cannot support a full-width crop." });
+      }
+    }
+    return results;
+  };
+  catalog.push(product("no-fit", 10));
+  await syncCatalog(context);
+  const record = entities.CreativeProduct.records().find(({ shopify_id }) => shopify_id === "no-fit");
+  for (let i = 0; i < 6; i++) await advanceProduct(context, record.id);
+  const rematch = calls.find(({ role, payload }) => role === "matchmaker" &&
+    payload.product.id === "no-fit" && payload.creatorFeedback?.length);
+  assert.match(rematch.payload.creatorFeedback[0].reason, /full-width crop/);
+  assert.ok(!rematch.payload.templates.some(({ id }) => id === "editorial"));
+  assert.equal(calls.filter(({ role }) => role === "researcher").length, 1);
+});
