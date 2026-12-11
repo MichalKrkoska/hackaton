@@ -1,4 +1,4 @@
-import { ArrowUpRight, ScanSearch } from 'lucide-react';
+import { ArrowUpRight, Image, ScanSearch } from 'lucide-react';
 import { safeHttps, selectedReferences } from './creative';
 
 const labels = { idle: 'Awaiting first run', queued: 'Queued', running: 'Researching', completed: 'Completed', failed: 'Run failed' };
@@ -7,22 +7,32 @@ const sourceLibrary = [
   ['TikTok Top Ads', 'https://ads.tiktok.com/business/creativecenter/inspiration/topads/pc/en'],
   ['Pinterest Trends', 'https://trends.pinterest.com/'],
 ];
+const adPlatforms = ['Meta', 'Instagram', 'TikTok', 'Pinterest'];
 const agents = [
-  { name: 'Researcher', image: 'scout' },
-  { name: 'Matchmaker', image: 'atlas' },
-  { name: 'Creator', image: 'picasso' },
+  { name: 'Researcher', image: 'scout', task: 'Finds ad patterns', platforms: adPlatforms },
+  { name: 'Matchmaker', image: 'atlas', task: 'Pairs ads with products', platforms: ['Shopify', ...adPlatforms] },
+  { name: 'Creator', image: 'picasso', task: 'Builds the creative', icon: Image },
 ];
 const handoffPaths = [
-  'M 100 65 C 100 26 300 41 300 2',
+  'M 100 65 L 300 2',
   'M 300 65 L 300 2',
-  'M 500 65 C 500 26 300 41 300 2',
+  'M 500 65 L 300 2',
 ];
 
-function AgentAvatar({ name, image, className = '' }) {
+function AgentAvatar({ name, image, task, platforms, icon: Icon, className = '' }) {
   return (
     <figure className={`agent-role ${className}`}>
       <figcaption>{name}</figcaption>
-      <img src={`/oasis/${image}.png`} alt="" width="512" height="512" />
+      <img className="agent-avatar" src={`/oasis/${image}.png`} alt="" width="512" height="512" />
+      <p className="agent-task">{task}</p>
+      {platforms && (
+        <div className="agent-platforms">
+          {platforms.map(platform => (
+            <img key={platform} src={`/platforms/${platform.toLowerCase()}.svg`} alt={platform} width="16" height="16" />
+          ))}
+        </div>
+      )}
+      {Icon && <div className="agent-platforms"><Icon size={16} aria-hidden="true" /></div>}
     </figure>
   );
 }
@@ -30,7 +40,7 @@ function AgentAvatar({ name, image, className = '' }) {
 function AgentWorkflow({ running }) {
   return (
     <section className="agent-workflow" aria-label="Researcher, Matchmaker, and Creator report to the Orchestrator">
-      <AgentAvatar name="Orchestrator" image="dwight" className="agent-lead" />
+      <AgentAvatar name="Orchestrator" image="dwight" task="Coordinates the agents" className="agent-lead" />
       <svg className="workflow-links" viewBox="0 0 600 67" preserveAspectRatio="none" aria-hidden="true">
         {handoffPaths.map((path, index) => (
           <g key={path}>
