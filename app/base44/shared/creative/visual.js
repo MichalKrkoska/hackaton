@@ -1,5 +1,6 @@
 import { isCatalogHeadline } from "./agents.js";
 import { colorways } from "./colorways.js";
+import { artboardLayers } from "./artboard.js";
 
 const positions = {
   hero: { photo: [64, 176, 952, 696], title: [64, 116], cta: [64, 975] },
@@ -79,8 +80,13 @@ function storyCreative(creative) {
 }
 
 export function styleReviewDraft(creative, product, state = {}) {
+  if (creative.reviewStory === "composition-v1") return creative;
   const { design } = creative;
   const title = product.title;
+  if (design.composition || design.artboard) {
+    return { ...creative, productTitle: title, reviewStory: "composition-v1",
+      storyColorway: design.colorway, design };
+  }
   const rejected = (state.votes ?? []).filter(vote =>
     vote.action === "reject_creative" && vote.reviewId === state.plan?.reviewId
   );
@@ -100,6 +106,95 @@ export function styleReviewDraft(creative, product, state = {}) {
     storyColorway: selectColorway(title, design.colorway, rejected),
     design: { ...design, headline, valueProp: design.valueProp || draftValueProp(title) },
   };
+}
+
+const compositions = {
+  "gift-reveal": {
+    panel: [0, 0, 1080, 858], photo: [120, 650, 840, 882], hookY: 388, size: 122, serif: true,
+  },
+  "detail-inset": {
+    panel: [0, 0, 1080, 643], photo: [60, 680, 738, 828], hookY: 367, size: 106, serif: false,
+  },
+  "image-led": {
+    panel: [0, 1120, 1080, 800], photo: [18, 120, 1044, 1010], hookY: 1280, size: 109, serif: true,
+  },
+};
+
+function boldReveal(creative) {
+  const { headline, kicker, valueProp = "", cta, artDirection, photoAnchor } = creative.design;
+  const palette = artDirection === "mono" ? { ground: "#ece9e3", panel: "#191919", accent: "#ffffff" }
+    : colorways[creative.storyColorway];
+  const ground = palette?.ground ?? creative.design.background;
+  const panel = palette?.panel ?? creative.design.accent;
+  const ink = contrastingText("#111111", ground);
+  const panelInk = contrastingText("#ffffff", panel);
+  const lines = wrapHeadline(headline.toUpperCase(), 15);
+  const size = Math.min(167, Math.floor(1375 / Math.max(...lines.map(line => line.length))), lines.length > 2 ? 100 : 167);
+  const alignment = { left: "xMinYMid", right: "xMaxYMid" }[photoAnchor] ?? "xMidYMid";
+  const svg = [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" role="img">',
+    `<title>${xml(headline)}</title><rect width="1080" height="1920" fill="${ground}"/>`,
+    `<rect y="1445" width="1080" height="475" fill="${panel}"/>`,
+    ...(kicker ? [`<text x="540" y="203" text-anchor="middle" fill="${ink}" font-family="Arial, sans-serif" font-size="52" font-weight="700">${xml(kicker.toUpperCase())}</text>`] : []),
+    `<text text-anchor="middle" fill="${ink}" font-family="Arial Black, Arial, sans-serif" font-size="${size}" font-weight="900">`,
+    ...lines.map((line, index) => `<tspan x="540" y="${230 + size + index * (size + 4)}">${xml(line)}</tspan>`),
+    "</text>",
+    `<image href="${xml(creative.imageUrl)}" x="26" y="620" width="1028" height="877" preserveAspectRatio="${alignment} meet"/>`,
+    `<text x="540" y="1607" text-anchor="middle" fill="${panelInk}" font-family="Arial, sans-serif" font-size="${Math.min(62, Math.floor(1380 / Math.max(valueProp.length, 1)))}" font-weight="700">${xml(valueProp)}</text>`,
+    `<rect x="318" y="1666" width="444" height="100" rx="50" fill="${panelInk}"/>`,
+    `<text x="540" y="1730" text-anchor="middle" fill="${panel}" font-family="Arial, sans-serif" font-size="${Math.min(43, Math.floor(630 / cta.length))}">${xml(cta)} →</text>`,
+    "</svg>",
+  ].join("");
+  return { ...creative, svg, width: 1080, height: 1920 };
+}
+
+function compositionStory(creative) {
+  const { headline, valueProp = "", cta, background, foreground, accent, composition, photoAnchor } = creative.design;
+  if (creative.design.artboard) {
+    const svg = [
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" role="img">',
+      `<title>${xml(headline)}</title><rect width="1080" height="1920" fill="${background}"/>`,
+      ...artboardLayers(creative.design, creative.imageUrl, xml, wrapHeadline, contrastingText),
+      "</svg>",
+    ].join("");
+    return { ...creative, svg, width: 1080, height: 1920 };
+  }
+  if (composition === "bold-reveal") return boldReveal(creative);
+  const palette = colorways[creative.storyColorway];
+  const ground = palette?.ground ?? background;
+  const panel = palette?.panel ?? accent;
+  const ink = contrastingText(foreground, ground);
+  const panelInk = contrastingText(foreground, panel);
+  const geometry = compositions[composition] ?? compositions["image-led"];
+  const { panel: [px, py, pw, ph], photo: [x, y, width, height], hookY, size, serif } = geometry;
+  const alignment = { left: "xMinYMid", center: "xMidYMid", right: "xMaxYMid" }[photoAnchor] ?? "xMidYMid";
+  const photoX = composition === "gift-reveal" ? ({ left: 42, right: 198 }[photoAnchor] ?? x) : x;
+  const lines = wrapHeadline(headline, 22);
+  const fontSize = Math.min(size, Math.floor(1360 / Math.max(...lines.map(line => line.length), 1)),
+    lines.length > 2 ? 75 : size);
+  const photoFirst = composition === "image-led";
+  const footerInk = photoFirst ? panelInk : ink;
+  const image = xml(creative.imageUrl);
+  const svg = [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" role="img">',
+    `<title>${xml(headline)}</title><rect width="1080" height="1920" fill="${ground}"/>`,
+    `<rect x="${px}" y="${py}" width="${pw}" height="${ph}" fill="${panel}"/>`,
+    `<rect x="76" y="${photoFirst ? 1160 : 184}" width="100" height="10" fill="${panelInk}"/>`,
+    `<image href="${image}" x="${photoX}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="${alignment} meet"/>`,
+    ...(composition === "detail-inset" ? [
+      `<rect x="728" y="1068" width="298" height="352" fill="${panel}"/>`,
+      `<image href="${image}" x="742" y="1082" width="270" height="324" preserveAspectRatio="${alignment} slice"/>`,
+    ] : []),
+    `<text fill="${panelInk}" font-family="${serif ? "Georgia, serif" : "Arial, sans-serif"}" font-size="${fontSize}">`,
+    ...lines.map((line, index) => `<tspan x="76" y="${hookY + index * (fontSize + 12)}">${xml(line)}</tspan>`),
+    "</text>",
+    `<text x="76" y="1570" fill="${footerInk}" font-family="Arial, sans-serif" font-size="${Math.min(53, Math.floor(1360 / Math.max(valueProp.length, 1)))}">${xml(valueProp)}</text>`,
+    `<rect x="76" y="1640" width="928" height="2" fill="${footerInk}"/>`,
+    `<text x="76" y="1730" fill="${footerInk}" font-family="Arial, sans-serif" font-size="49">${xml(cta)}</text>`,
+    `<text x="944" y="1730" fill="${footerInk}" font-family="Arial, sans-serif" font-size="55">→</text>`,
+    "</svg>",
+  ].join("");
+  return { ...creative, svg, width: 1080, height: 1920 };
 }
 
 function selectColorway(title, preferred, rejected) {
@@ -212,6 +307,7 @@ function reviewStoryboard(creative) {
 }
 
 export function presentCreative(creative) {
+  if (creative.reviewStory === "composition-v1") return compositionStory(creative);
   if (["hook-first", "swipe-v2", "swipe-v3"].includes(creative.reviewStory)) return hookFirstStory(creative);
   if (creative.reviewStory) return reviewStoryboard(creative);
   if (creative.productTitle) return storyCreative(creative);

@@ -19,9 +19,11 @@ export function money(amount, currency, options) {
 
 const svgProps = {
   svg: { viewBox: 'viewBox' },
-  rect: { width: 'width', height: 'height', x: 'x', y: 'y', rx: 'rx', fill: 'fill' },
-  image: { href: 'href', width: 'width', height: 'height', x: 'x', y: 'y', preserveAspectRatio: 'preserveAspectRatio' },
-  text: { x: 'x', y: 'y', fill: 'fill', 'font-family': 'fontFamily', 'font-size': 'fontSize' },
+  rect: { width: 'width', height: 'height', x: 'x', y: 'y', rx: 'rx', fill: 'fill', transform: 'transform' },
+  image: { href: 'href', width: 'width', height: 'height', x: 'x', y: 'y', preserveAspectRatio: 'preserveAspectRatio',
+    transform: 'transform' },
+  text: { x: 'x', y: 'y', fill: 'fill', 'font-family': 'fontFamily', 'font-size': 'fontSize',
+    'font-weight': 'fontWeight', 'text-anchor': 'textAnchor', transform: 'transform' },
   tspan: { x: 'x', y: 'y' },
   title: {},
 };
@@ -40,6 +42,8 @@ export function renderCreative(svg, imageUrl) {
       if (value == null) continue;
       if (attribute === 'href') {
         if (image) props.href = image;
+      } else if (attribute === 'transform') {
+        if (/^rotate\(-?\d{1,2} \d{1,4}(?:\.5)? \d{1,4}(?:\.5)?\)$/.test(value)) props.transform = value;
       } else if (attribute !== 'fill' || /^#[0-9a-f]{6}$/i.test(value)) {
         props[prop] = value;
       }

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readTemplates } from "../base44/shared/creative/agents.js";
+import { readCreative, readTemplates } from "../base44/shared/creative/agents.js";
 import { oasisClient } from "../base44/shared/creative/oasis.js";
 import { parseTrendingTopics } from "../base44/shared/creative/trending-topics.js";
 import { presentCreative, styleReviewDraft } from "../base44/shared/creative/visual.js";
 import { advanceProduct, drainJobs, startWeek, syncCatalog } from "../base44/shared/creative/pipeline.js";
 import { nextReview, recordDecision } from "../base44/shared/creative/review.js";
 import { productRow } from "../base44/shared/creative/store.js";
+import { createPreviewUrl, readPreview } from "../base44/shared/creative/preview.js";
 
 function entity() {
   const rows = new Map();
@@ -65,6 +66,23 @@ const canvas = (headline) => ({
 });
 const photo = "https://cdn.shopify.com/example.jpg";
 
+test("free-form artwork keeps the real photo and supports rotated layers and different fonts", () => {
+  const artboard = [
+    { kind: "photo", x: 150, y: 650, width: 780, height: 800, rotation: -8 },
+    { kind: "headline", x: 125, y: 160, width: 830, height: 330, rotation: 5,
+      color: "#ffffff", font: "condensed", size: 138, align: "center" },
+    { kind: "value", x: 100, y: 1520, width: 850, height: 85, color: "#ffffff", font: "serif", size: 53, align: "left" },
+    { kind: "cta", x: 100, y: 1680, width: 500, height: 80, color: "#ffffff", font: "mono", size: 45, align: "left" },
+  ];
+  const design = readCreative({ ...canvas("Pack light? I tried."), valueProp: "Room for the extras", artboard });
+  const draft = styleReviewDraft({ design, imageUrl: photo }, { title: "Leather tote" });
+  const { svg } = presentCreative(draft);
+  assert.match(svg, /href="https:\/\/cdn.shopify.com\/example.jpg"[^>]+rotate\(-8 540 1050\)/);
+  assert.match(svg, /Impact, Haettenschweiler, sans-serif/);
+  assert.match(svg, /Courier New, monospace/);
+  assert.equal(readCreative({ ...canvas("Pack light?"), artboard: [{ ...artboard[0], x: 0 }, ...artboard.slice(1)] }).artboard, undefined);
+});
+
 test("a catalog headline becomes a first-glance Story hook without changing the photo", () => {
   const draft = { imageUrl: photo, design: canvas("Louis Vuitton Neverfull MM, Beige Clair") };
   const styled = styleReviewDraft(draft, { title: "Louis Vuitton Neverfull MM, Beige Clair (LY795)" });
@@ -111,12 +129,13 @@ const product = (id, days) => ({
   price: { amount: "400.00", currencyCode: "USD" },
 });
 
-async function fixture() {
+async function fixture({ preview = false } = {}) {
   const entities = { CreativeProduct: entity(), CreativeWeek: entity(), CreativeTrend: entity() };
   const calls = [];
   const catalog = [{ ...product("older", 160), unitCost: { amount: "300.00", currencyCode: "USD" } }, product("newer", 1)];
   const context = {
     entities,
+    ...(preview ? { makeCreativePreview: (creative) => createPreviewUrl(creative, "a".repeat(24), "test-key") } : {}),
     fetchCatalog: async () => catalog,
     fetchBrand: async () => ({ theme: "Test theme" }),
     fetchTrendingTopics: async () => parseTrendingTopics(
@@ -129,20 +148,55 @@ async function fixture() {
       async replies(role, ids) {
         return new Map(calls.filter((call) => call.role === role && ids.has(call.id)).map(({ id, payload }) => {
           if (role === "researcher") return [id, { templates: [template("editorial"), template("detail")] }];
-          if (role === "matchmaker") return [id, { matches: payload.templates.map(({ id }) => ({ templateId: id, reason: "Fits" })) }];
+          if (role === "matchmaker") return [id, { matches: preview
+            ? ["gift", "detail", "use"].map(concept => ({
+              templateId: payload.templates[0].id, reason: "Fits", concept, hook: `A ${concept} hook`, visualBrief: `A ${concept} scene`,
+            }))
+            : payload.templates.map(({ id }) => ({ templateId: id, reason: "Fits" })) }];
+          if (payload.previewReview?.canRevise && payload.conceptBrief.concept === "gift") {
+            return [id, { ...canvas("The box has competition."), composition: "bold-reveal",
+              kicker: "A gift worth keeping", valueProp: "Original finish visible", previewDecision: "revise" }];
+          }
+          if (payload.previewReview) return [id, { previewDecision: "accept" }];
+          if (preview && payload.conceptBrief) {
+            const composition = { gift: "gift-reveal", detail: "detail-inset", use: "image-led" }[payload.conceptBrief.concept];
+            return [id, { ...canvas(`Take ${payload.variant + 1} & original`), composition, valueProp: "Original listing photo" }];
+          }
           return [id, canvas(`Take ${payload.variant + 1} & original`)];
         }));
       },
     },
   };
   async function settle() {
-    for (let i = 0; i < 5; i++) await drainJobs(context);
+    for (let i = 0; i < (preview ? 9 : 5); i++) await drainJobs(context);
   }
   await syncCatalog(context);
   await startWeek(context);
-  for (let i = 0; i < 5; i++) await drainJobs(context);
+  await settle();
   return { context, entities, calls, catalog, settle };
 }
+
+test("the creator reviews distinct angles, can revise once, and serves the exact signed artwork", async () => {
+  const { calls, context } = await fixture({ preview: true });
+  const first = await nextReview(context);
+  const reviews = calls.filter(({ payload }) => payload.product?.id === "older" && payload.previewReview);
+  const firstFinal = reviews.find(({ payload }) => !payload.previewReview.canRevise);
+  assert.equal(first.creative.previewStatus, "accepted");
+  assert.equal(first.creative.design.composition, "bold-reveal");
+  assert.equal(first.creative.design.headline, "The box has competition.");
+  const signed = firstFinal.payload.previewReview.url;
+  assert.equal(await readPreview(signed, "a".repeat(24), "test-key"), first.creative.svg);
+  assert.equal(await readPreview(signed, "a".repeat(24), "wrong-key"), null);
+  assert.ok(firstFinal.payload.previewReview.previousPreviews.length >= 1);
+  const reject = (card) => recordDecision(context, {
+    action: "reject_creative", reviewId: card.reviewId, creativeId: card.creative.id,
+  });
+  await reject(first);
+  const second = await nextReview(context);
+  assert.equal(second.creative.design.composition, "detail-inset");
+  assert.notEqual(second.creative.design.headline, first.creative.design.headline);
+  assert.ok(second.creative.svg.includes(photo));
+});
 
 test("oldest product first, original photo, reload, rejection, rematch and opt-out", async () => {
   const { context, entities, calls, settle } = await fixture();

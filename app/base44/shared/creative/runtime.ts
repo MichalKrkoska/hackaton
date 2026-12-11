@@ -2,6 +2,7 @@ import { secrets } from "base44:runtime";
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.65";
 import { listShopifyCatalog, loadShopifyBrand } from "../shopify-catalog.ts";
 import { oasisClient } from "./oasis.js";
+import { createPreviewUrl } from "./preview.js";
 import { ReviewError } from "./review.js";
 import { loadTrendingTopics } from "./trending-topics.js";
 
@@ -21,6 +22,8 @@ export async function adminContext(request: Request) {
   return {
     entities: client.asServiceRole.entities,
     oasis: oasisClient((name: string) => secrets.get(name)),
+    makeCreativePreview: (creative: Parameters<typeof createPreviewUrl>[0]) =>
+      createPreviewUrl(creative, request.headers.get("Base44-App-Id"), secrets.get("OASIS_API_KEY")),
     fetchTrendingTopics: loadTrendingTopics,
     fetchCatalog: (includeCost = false) => listShopifyCatalog(...shopifyCredentials(), includeCost),
     adPlan: readAdPlan(secrets.get("STOCKGONE_AD_PLAN")),

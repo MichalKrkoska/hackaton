@@ -6,6 +6,8 @@ const catalogQuery = (includeCost: boolean) => `query Catalog($after: String) {
     nodes {
       id
       title
+      description(truncateAt: 1200)
+      productType
       handle
       createdAt
       totalInventory
@@ -25,6 +27,8 @@ type Money = { amount: string; currencyCode: string };
 type ShopifyProduct = {
   id: string;
   title: string;
+  description: string;
+  productType: string;
   handle: string;
   createdAt: string;
   totalInventory: number;
@@ -49,6 +53,7 @@ export type CatalogProduct = {
   price: Money;
   hasPriceRange: boolean;
   unitCost?: Money;
+  listingFacts?: { description: string; productType: string };
 };
 
 export async function shopifyToken(clientId: string, clientSecret: string, signal = AbortSignal.timeout(20000)): Promise<string> {
@@ -117,6 +122,9 @@ export async function listShopifyCatalog(clientId: string, clientSecret: string,
         image: product.featuredMedia?.preview?.image ?? null,
         price: product.priceRangeV2.minVariantPrice,
         hasPriceRange: product.priceRangeV2.minVariantPrice.amount !== product.priceRangeV2.maxVariantPrice.amount,
+        ...(product.description || product.productType ? {
+          listingFacts: { description: product.description, productType: product.productType },
+        } : {}),
         ...(unitCost ? { unitCost } : {}),
       };
     });

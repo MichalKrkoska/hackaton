@@ -4,6 +4,7 @@ import { eligible, rankProducts } from "./recommender.js";
 import { compareAndSet, listRows, productRow, saveReview, weekRow } from "./store.js";
 import { recentTrends, saveTrends } from "./trends.js";
 import { saveTrendingTopics, storeResearchLeads } from "./trending-topics.js";
+import { styleReviewDraft } from "./visual.js";
 
 const JOB_TIMEOUT = 12 * 60_000;
 const RESEARCH_TIMEOUT = 20 * 60_000;
@@ -224,7 +225,10 @@ function matchInput(row, week, excluded) {
   return {
     product: productForCreative(product), brand: week.brand, preferences: week.preferences,
     templates: week.templates.filter(({ id }) => !excluded.includes(id)).map(({ referenceAd, ...template }) =>
-      ({ ...template, ...(referenceAd ? { popularity: referenceAd.popularity } : {}) })
+      ({ ...template, ...(referenceAd ? {
+        popularity: referenceAd.popularity,
+        referenceVisual: referenceAd.visualUrl,
+      } : {}) })
     ),
     approved: state.approved ? {
       templateId: state.approved.templateId, template: state.approved.template,
@@ -255,9 +259,10 @@ function creatorJob(row, week, candidate, candidates) {
       product: productForCreative(row.product), brand: week.brand, preferences: week.preferences, template,
       variant: candidate.variant,
       matchReason: candidate.reason,
+      conceptBrief: candidate.conceptBrief,
       visualDirection: candidate.direction ?? (candidate.variant === 0
         ? "Use the most suitable presentation for the template."
-        : "Vary the typography, spacing, and item-specific copy while keeping the reference layout and hook."),
+        : "Change the photo position, color and opening hook to support the new concept."),
       earlierVisuals: other.flatMap(({ id, templateId, creative }) =>
         creative?.design ? [{ id, templateId, design: creative.design }] : []
       ),
@@ -265,6 +270,34 @@ function creatorJob(row, week, candidate, candidates) {
       approved: row.state.approved?.design ?? null,
     },
   };
+}
+
+async function previewJob(context, state, candidate, creative, revision) {
+  const preview = async (draft) => context.makeCreativePreview(styleReviewDraft(draft, draftProduct, state))
+    .catch(() => null);
+  const draftProduct = { title: creative.productTitle };
+  const draft = styleReviewDraft(creative, draftProduct, state);
+  const earlier = state.plan.candidates.filter(({ id }) => id !== candidate.id)
+    .flatMap((item) => item.previewDraft || item.creative ? [item.previewDraft ?? item.creative] : []).slice(-2);
+  const [url, ...previousPreviews] = await Promise.all([preview(draft), ...earlier.map(preview)]);
+  if (!url) return false;
+  const { previewReview: _previous, ...payload } = candidate.request.payload;
+  candidate.previewDraft = draft;
+  candidate.previewRevision = revision;
+  candidate.request = job({
+    ...payload,
+    previewReview: { url, previousPreviews: previousPreviews.filter(Boolean), design: draft.design,
+      previousDesigns: earlier.map(({ design }) => design), canRevise: revision === 0 },
+  });
+  return true;
+}
+
+function completeCreative(candidate, creative, previewStatus) {
+  candidate.status = creative ? "ready" : "failed";
+  if (creative) candidate.creative = { ...creative, ...(previewStatus ? { previewStatus } : {}) };
+  delete candidate.request;
+  delete candidate.previewDraft;
+  delete candidate.previewRevision;
 }
 
 export async function advanceProduct(context, productId, knownWeeks) {
@@ -344,7 +377,7 @@ export async function advanceProduct(context, productId, knownWeeks) {
   }
 
   for (const candidate of candidates) {
-    const result = rendered.get(candidate.id);
+    const result = rendered.get(candidate.request.id);
     if (!result) continue;
     if (!result.done) {
       candidate.request = result;
@@ -352,6 +385,23 @@ export async function advanceProduct(context, productId, knownWeeks) {
     }
     const design = readCreative(result.value);
     const template = candidate.request.payload.template;
+    if (candidate.previewDraft) {
+      const draft = candidate.previewDraft;
+      const decision = result.value?.previewDecision;
+      if (decision === "accept") {
+        completeCreative(candidate, draft, "accepted");
+      } else if (decision === "revise" && design && candidate.previewRevision === 0) {
+        design.composition ??= draft.design.composition;
+        const { reviewStory: _reviewStory, ...base } = draft;
+        const revised = { ...base, design };
+        if (!(await previewJob(context, state, candidate, revised, 1))) {
+          completeCreative(candidate, styleReviewDraft(revised, row.product, state), "unavailable");
+        }
+      } else {
+        completeCreative(candidate, ["revise", "reject"].includes(decision) ? null : draft, "unavailable");
+      }
+      continue;
+    }
     if (result.value?.status === "no_fit" && typeof result.value.reason === "string" && result.value.reason.trim()) {
       const feedback = plan.creatorFeedback ?? [];
       if (!feedback.some(({ templateId }) => templateId === candidate.templateId)) {
@@ -362,23 +412,22 @@ export async function advanceProduct(context, productId, knownWeeks) {
         if (feedback.length < 2) plan.rematchNeeded = true;
       }
     }
-    // If both prewarmed takes picked the same composition, make the fallback visually distinct.
     const sibling = plan.candidates.find((item) =>
       item.id !== candidate.id && item.templateId === candidate.templateId && item.creative
     );
-    if (design && template.visualLayout) {
+    if (design && !design.composition && !design.artboard && template.visualLayout) {
       design.layout = template.visualLayout;
-    } else if (design && sibling?.creative.design.layout === design.layout) {
+    } else if (design && !design.composition && !design.artboard && sibling?.creative.design.layout === design.layout) {
       design.layout = design.layout === "split" ? "editorial" : "split";
     }
-    candidate.status = design ? "ready" : "failed";
-    if (design) candidate.creative = {
+    const creative = design && {
       id: candidate.id, week: week.week, templateId: candidate.templateId, template: template.name,
       productTitle: candidate.request.payload.product.title,
       imageUrl: candidate.request.payload.product.image.url, design, sourceUrls: template.sources,
       offer: candidate.request.payload.product.price,
     };
-    delete candidate.request;
+    if (creative && context.makeCreativePreview && await previewJob(context, state, candidate, creative, 0)) continue;
+    completeCreative(candidate, creative, context.makeCreativePreview ? "unavailable" : undefined);
   }
 
   const triageResult = triage && triaged.get(triage.id);

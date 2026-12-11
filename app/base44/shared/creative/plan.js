@@ -36,6 +36,17 @@ export function fillCandidates(state, matches) {
     if (count >= WARM_COUNT) break;
     if (rejected >= 2 || plan.retiredTemplates?.includes(match.templateId)) continue;
 
+    if (match.concept) {
+      if (used.some(({ conceptBrief }) => conceptBrief?.concept === match.concept)) continue;
+      candidates.push({
+        id: crypto.randomUUID(), templateId: match.templateId, reason: match.reason,
+        conceptBrief: { concept: match.concept, hook: match.hook, visualBrief: match.visualBrief },
+        variant: used.length, status: "queued",
+      });
+      count++;
+      continue;
+    }
+
     for (let variant = used.length; variant < 2 && count < WARM_COUNT; variant++) {
       candidates.push({
         id: crypto.randomUUID(), templateId: match.templateId, reason: match.reason,
