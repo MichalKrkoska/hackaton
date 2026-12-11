@@ -15,9 +15,16 @@ export function parseTrendingTopics(xml) {
 
 export async function loadTrendingTopics() {
   try {
-    const response = await fetch(FEED, { signal: AbortSignal.timeout(5_000) });
-    return response.ok ? parseTrendingTopics(await response.text()) : [];
-  } catch {
+    const response = await fetch(FEED, {
+      headers: { Accept: "application/rss+xml, application/xml, text/xml" },
+      redirect: "manual",
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (response.ok) return parseTrendingTopics(await response.text());
+    console.warn("Google Trends feed returned", response.status);
+    return [];
+  } catch (error) {
+    console.warn("Google Trends feed unavailable:", error instanceof Error ? error.message : "Unknown error");
     return [];
   }
 }

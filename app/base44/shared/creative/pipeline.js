@@ -21,7 +21,7 @@ function job(payload) {
 
 function hasRankedResearchRequest(week) {
   const payload = week?.request?.payload;
-  return payload?.requireHookEvidence === true && Array.isArray(payload.trendingTopics);
+  return payload?.requireHookEvidence === true && payload.trendingTopicMarket === "US";
 }
 
 async function runJobs(oasis, role, jobs, timeout = JOB_TIMEOUT) {

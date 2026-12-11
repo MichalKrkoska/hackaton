@@ -68,7 +68,10 @@ export function agentPrompt(role, requestId, payload) {
 
 export function researchInput(brand, preferences, inventory, library = [], matchmakerRequests = [], trendingTopics = []) {
   const existingPatterns = library.map(({ id, name, sources }) => ({ id, name, sources }));
-  return { brand, preferences, inventory, sources, existingPatterns, matchmakerRequests, trendingTopics, requireHookEvidence: true };
+  return {
+    brand, preferences, inventory, sources, existingPatterns, matchmakerRequests,
+    trendingTopics, trendingTopicMarket: "US", requireHookEvidence: true,
+  };
 }
 
 const SOURCE_HOSTS = ["facebook.com", "tiktok.com", "pinterest.com", "trends.google.com", "youtube.com"];
