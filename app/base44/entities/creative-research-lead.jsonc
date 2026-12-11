@@ -3,11 +3,13 @@
   "type": "object",
   "properties": {
     "lead_key": { "type": "string" },
-    "kind": { "type": "string", "enum": ["search", "campaign"] },
+    "kind": { "type": "string", "enum": ["search", "campaign", "editorial"] },
     "topic": { "type": "string" },
     "signal": { "type": "string" },
     "source_url": { "type": "string" },
     "signal_value": { "type": "number" },
+    "store_fit": { "type": "string" },
+    "store_priority": { "type": "number" },
     "started_at": { "type": "string", "format": "date-time" },
     "last_seen": { "type": "string", "format": "date-time" }
   },

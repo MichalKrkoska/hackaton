@@ -3,7 +3,7 @@ import { applyTriage, fillCandidates, finishIfExhausted, preferenceSummary, reje
 import { eligible, rankProducts } from "./recommender.js";
 import { compareAndSet, listRows, productRow, saveReview, weekRow } from "./store.js";
 import { recentTrends, saveTrends } from "./trends.js";
-import { saveTrendingTopics } from "./trending-topics.js";
+import { saveTrendingTopics, storeResearchLeads } from "./trending-topics.js";
 
 const JOB_TIMEOUT = 12 * 60_000;
 const RESEARCH_TIMEOUT = 20 * 60_000;
@@ -22,7 +22,7 @@ function job(payload) {
 
 function hasRankedResearchRequest(week) {
   const payload = week?.request?.payload;
-  return payload?.requireHookEvidence === true && payload.trendingTopicMarket === "US" && Array.isArray(payload.campaignLeads);
+  return payload?.requireHookEvidence === true && payload.trendingTopicMarket === "US" && Array.isArray(payload.storeLeads);
 }
 
 async function runJobs(oasis, role, jobs, timeout = JOB_TIMEOUT) {
@@ -134,9 +134,9 @@ export async function startWeek(context, rows) {
   }
   const storedLeads = context.entities.CreativeResearchLead;
   const cutoff = (days) => new Date(now - days * 86_400_000).toISOString();
-  const [liveTopics, campaignLeads] = storedLeads ? await Promise.all([
+  const [liveTopics, storeLeads] = storedLeads ? await Promise.all([
     storedLeads.filter({ kind: "search", last_seen: { $gte: cutoff(1) } }, "-signal_value", 15).catch(() => []),
-    storedLeads.filter({ kind: "campaign", last_seen: { $gte: cutoff(7) } }, "-last_seen", 5).catch(() => []),
+    storeResearchLeads(storedLeads).catch(() => []),
   ]) : [[], []];
   const preferences = preferenceSummary(products);
   const inventory = {
@@ -147,7 +147,9 @@ export async function startWeek(context, rows) {
     trendingTopics: liveTopics.length ? liveTopics.map((lead) => ({
       topic: lead.topic, startedAt: lead.started_at, searchVolume: lead.signal_value,
     })) : trendingTopics,
-    campaignLeads: campaignLeads.map((lead) => ({ topic: lead.topic, evidence: lead.signal, source: lead.source_url })),
+    storeLeads: storeLeads.map((lead) =>
+      ({ topic: lead.topic, evidence: lead.signal, source: lead.source_url, storeFit: lead.store_fit })
+    ),
   }));
   const research = JSON.stringify({
     brand, preferences, request, nextProbeAt: now + RESEARCH_INTERVAL,

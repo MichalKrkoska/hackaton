@@ -157,15 +157,16 @@ export default function Research({ research, creative }) {
         )}
       </section>
       {leads.length > 0 && <section className="references" aria-labelledby="research-leads-heading">
-        <div className="references-heading"><h2 id="research-leads-heading">Trend leads</h2></div>
+        <div className="references-heading"><h2 id="research-leads-heading">Trend leads for your store</h2></div>
         {leads.map(lead => (
           <article className="reference" key={lead.id}>
             <div>
               <h3>{lead.topic}</h3>
               <p className="research-signal">{lead.signal}</p>
+              {lead.storeFit && <p>{lead.storeFit}</p>}
             </div>
             <a className="listing" href={safeHttps(lead.source)} target="_blank" rel="noreferrer">
-              {lead.kind === 'search' ? 'Google Trends' : 'Campaign source'} <ArrowUpRight size={14} aria-hidden="true" />
+              {lead.kind === 'search' ? 'Google Trends' : 'Research source'} <ArrowUpRight size={14} aria-hidden="true" />
             </a>
           </article>
         ))}

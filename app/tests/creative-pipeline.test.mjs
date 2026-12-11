@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { readTemplates } from "../base44/shared/creative/agents.js";
 import { oasisClient } from "../base44/shared/creative/oasis.js";
 import { parseTrendingTopics } from "../base44/shared/creative/trending-topics.js";
+import { presentCreative } from "../base44/shared/creative/visual.js";
 import { advanceProduct, drainJobs, startWeek, syncCatalog } from "../base44/shared/creative/pipeline.js";
 import { nextReview, recordDecision } from "../base44/shared/creative/review.js";
 import { productRow } from "../base44/shared/creative/store.js";
@@ -163,6 +164,7 @@ test("fast swipes return not_ready, exhaustion cools down, and rejections preser
   assert.equal(nextProduct.id, "newer");
 
   const active = productRow(entities.CreativeProduct.records()[0]);
+  assert.equal(presentCreative(active.state.approved).svg, first.creative.svg);
   const plan = {
     ...active.state.plan, closed: false, reviewId: null, currentId: null, rematchUsed: true,
     candidates: active.state.plan.candidates.filter(({ templateId }) => templateId === "detail"),

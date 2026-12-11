@@ -28,6 +28,11 @@ export async function saveTrendingTopics(entity, topics, observedAt = new Date()
   if (rows.length) await entity.upsert([...new Map(rows.map((row) => [row.lead_key, row])).values()], { key: "lead_key" });
 }
 
+export async function storeResearchLeads(entity) {
+  const cutoff = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  return entity.filter({ store_priority: { $gte: 1 }, last_seen: { $gte: cutoff } }, "-store_priority", 10);
+}
+
 export async function loadTrendingTopics() {
   try {
     const response = await fetch(FEED, {

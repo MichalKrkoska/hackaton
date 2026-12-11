@@ -2,21 +2,20 @@ import { readTemplates } from "../../shared/creative/agents.js";
 import { adminContext, failure, reply } from "../../shared/creative/runtime.ts";
 import { weekRow } from "../../shared/creative/store.js";
 import { trendCutoff } from "../../shared/creative/trends.js";
+import { storeResearchLeads } from "../../shared/creative/trending-topics.js";
 
 export default async function researchStatus(request: Request): Promise<Response> {
   if (request.method !== "POST") return reply({ error: "Use POST." }, 405);
   try {
     const { entities, oasis } = await adminContext(request);
-    const cutoff = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
-    const [[latest], trendRows, searchLeads, campaignLeads] = await Promise.all([
+    const [[latest], trendRows, storeLeads] = await Promise.all([
       entities.CreativeWeek.filter({}, "-week", 1),
       entities.CreativeTrend.filter({ last_seen: { $gte: trendCutoff() } }, "-last_seen", 40)
         .catch(() => null),
-      entities.CreativeResearchLead.filter({ kind: "search", last_seen: { $gte: cutoff(1) } }, "-signal_value", 10).catch(() => []),
-      entities.CreativeResearchLead.filter({ kind: "campaign", last_seen: { $gte: cutoff(7) } }, "-last_seen", 10).catch(() => []),
+      storeResearchLeads(entities.CreativeResearchLead).catch(() => []),
     ]);
-    const leads = [...searchLeads, ...campaignLeads].map(({ lead_key, topic, kind, signal, source_url, started_at }) =>
-      ({ id: lead_key, topic, kind, signal, source: source_url, date: started_at })
+    const leads = storeLeads.map(({ lead_key, topic, kind, signal, source_url, store_fit }) =>
+      ({ id: lead_key, topic, kind, signal, source: source_url, storeFit: store_fit })
     );
     if (!latest) return reply({ status: "idle", configured: oasis.configured, references: [], leads });
     const current = weekRow(latest);

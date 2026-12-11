@@ -8,6 +8,11 @@ const storyPositions = {
   split: { photo: [102, 525, 876, 930], title: [72, 305], size: 72 },
   editorial: { photo: [154, 325, 772, 925], title: [120, 1370], size: 78 },
 };
+const reviewPositions = {
+  hero: { photo: [45, 255, 990, 1030], title: [78, 1410], size: 100 },
+  split: { photo: [45, 530, 990, 1000], title: [78, 285], size: 92 },
+  editorial: { photo: [75, 250, 930, 990], title: [78, 1380], size: 100 },
+};
 
 function xml(value) {
   return String(value).replace(/[&<>"']/g, (character) =>
@@ -64,7 +69,33 @@ function storyCreative(creative) {
   return { ...creative, svg, width: 1080, height: 1920 };
 }
 
+export function styleReviewDraft(creative, product) {
+  return { ...creative, productTitle: product.title, reviewStory: true };
+}
+
+function reviewStoryboard(creative) {
+  const { headline, cta, background, foreground, layout } = creative.design;
+  const ink = contrastingText(foreground, background);
+  const { photo: [x, y, width, height], title: [tx, ty], size } = reviewPositions[layout];
+  const lines = wrapHeadline(headline, 25);
+  const fontSize = Math.min(size, Math.floor(1550 / Math.max(...lines.map((line) => line.length), 1)), lines.length > 2 ? 70 : size);
+  const svg = [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" role="img">',
+    `<title>${xml(headline)}</title><rect width="1080" height="1920" fill="${background}"/>`,
+    `<image href="${xml(creative.imageUrl)}" x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet"/>`,
+    `<text fill="${ink}" font-family="Georgia, serif" font-size="${fontSize}">`,
+    ...lines.map((line, index) => `<tspan x="${tx}" y="${ty + index * (fontSize + 13)}">${xml(line)}</tspan>`),
+    "</text>",
+    `<rect x="78" y="1655" width="924" height="2" fill="${ink}"/>`,
+    `<text x="78" y="1736" fill="${ink}" font-family="Arial, sans-serif" font-size="48">${xml(cta)}</text>`,
+    `<text x="945" y="1736" fill="${ink}" font-family="Arial, sans-serif" font-size="55">→</text>`,
+    "</svg>",
+  ].join("");
+  return { ...creative, svg, width: 1080, height: 1920 };
+}
+
 export function presentCreative(creative) {
+  if (creative.reviewStory) return reviewStoryboard(creative);
   if (creative.productTitle) return storyCreative(creative);
   const { layout, headline, cta, background, foreground, accent } = creative.design;
   const position = positions[layout];
