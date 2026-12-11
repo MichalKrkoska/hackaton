@@ -502,6 +502,11 @@ export async function advanceProduct(context, productId, knownWeeks) {
       }
       continue;
     }
+    if (typeof result.value?.html === "string" && !design?.html && !candidate.request.payload.htmlRetry) {
+      candidate.request = job({ ...candidate.request.payload, htmlRetry: true,
+        visualDirection: "Your HTML was rejected. Use only the listed tags, double-quoted inline styles, and one copy token per text node. On product-photo use layout, transforms or box-shadow. Include headline, valueProp and cta, and exactly one product-photo." });
+      continue;
+    }
     if (candidate.request.payload.designRefresh && result.value?.status !== "no_fit") {
       const custom = design?.html || design?.artboard;
       const resembling = custom ? designClash(design, plan.candidates, candidate.id) : null;

@@ -69,7 +69,7 @@ const scenery = "https://assets.example.com/generated-scene.png";
 const htmlLayout = [
   '<scene-image style="position:absolute;inset:0"></scene-image>',
   '<h1 style="position:absolute;left:8%;top:8%;font:900 12cqw Impact, sans-serif;transform:rotate(-4deg)">{{headline}}</h1>',
-  '<product-photo style="position:absolute;top:31%;left:10%;width:80%;height:52%;transform:rotate(6deg)"></product-photo>',
+  '<product-photo style="position:absolute;top:31%;left:10%;width:80%;height:52%;transform:rotate(6deg);box-shadow:0 2cqw 6cqw rgba(0,0,0,0.45)"></product-photo>',
   '<p style="position:absolute;bottom:12%;left:9%">{{valueProp}}</p>',
   '<strong style="position:absolute;bottom:7%;left:9%">{{cta}}</strong>',
 ].join("");

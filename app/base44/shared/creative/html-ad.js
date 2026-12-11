@@ -14,7 +14,7 @@ const properties = new Set((
 const imageStyles = new Set((
   "position inset top right bottom left z-index width height min-width min-height max-width max-height " +
   "margin margin-top margin-right margin-bottom margin-left transform transform-origin rotate scale translate " +
-  "aspect-ratio align-self grid-column grid-row order object-position"
+  "aspect-ratio align-self grid-column grid-row order object-position box-shadow"
 ).split(" "));
 const openTag = /^<([a-z][a-z\d-]*)(?: style="([^"]*)")?>$/;
 const closeTag = /^<\/([a-z][a-z\d-]*)>$/;
