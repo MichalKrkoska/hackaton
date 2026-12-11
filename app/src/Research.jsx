@@ -100,7 +100,7 @@ function ReferenceAd({ ad }) {
   );
 }
 
-export default function Research({ research }) {
+export default function Research({ research, creative }) {
   const error = research.status === 'error';
   const loading = research.status === 'running';
   const checked = research.checkedAt && Number.isFinite(Date.parse(research.checkedAt))
@@ -110,6 +110,10 @@ export default function Research({ research }) {
     const ads = reference.ads?.filter(ad => ad.popularity) ?? [];
     return ads.length ? [{ ...reference, ads }] : [];
   });
+  const currentReference = references.find(reference => reference.id === creative?.templateId);
+  const orderedReferences = currentReference
+    ? [currentReference, ...references.filter(reference => reference !== currentReference)]
+    : references;
   const leads = research.leads ?? [];
 
   return (
@@ -131,10 +135,11 @@ export default function Research({ research }) {
         <div className="source-library" aria-label="Research sources">
           {sourceLibrary.map(([name, href]) => <a key={href} href={href} target="_blank" rel="noreferrer" className="listing">{name} <ArrowUpRight size={13} aria-hidden="true" /></a>)}
         </div>
-        {references.length ? references.map(reference => (
+        {orderedReferences.length ? orderedReferences.map(reference => (
           <article className="reference" key={reference.id}>
             <div>
               <h3>{reference.title}</h3>
+              {reference === currentReference && creative?.design?.headline && <p><strong>In your current ad</strong> · {creative.design.headline}</p>}
               {reference.hook && <p><strong>Opening hook</strong> · {reference.hook.opening}</p>}
               {reference.hook && <p>{reference.hook.reason}</p>}
               {reference.signal && <p className="research-signal">{reference.signal}</p>}

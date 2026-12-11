@@ -6,8 +6,6 @@ import { money, renderCreative, safeHttps } from './creative';
 const exitCard = (direction) => ({ x: direction * 210, opacity: 0 });
 const placementIcons = new Map([['instagram', Instagram], ['facebook', Facebook]]);
 const placementLogos = new Map(['meta', 'pinterest', 'tiktok'].map(name => [name, `/platforms/${name}.svg`]));
-const defaultPlacements = ['Instagram', 'Facebook'];
-const defaultBudget = { amount: '40', currencyCode: 'USD' };
 const actions = {
   reject_creative: { label: 'Reject ad', icon: X, button: 'button' },
   hide_product: { label: 'Keep product', icon: Shield, button: 'button button--quiet' },
@@ -45,9 +43,8 @@ export default function ProductCard({ card, saving, onDecision }) {
     : null;
   const gross = money(grossAmount, price.currencyCode, wholeMoney);
   const profitTone = grossAmount > -.5 && grossAmount < .5 ? undefined : grossAmount > 0 ? 'gain' : 'loss';
-  const plannedBudget = adPlan?.budget ?? defaultBudget;
-  const budget = money(plannedBudget.amount, plannedBudget.currencyCode, { minimumFractionDigits: 0 });
-  const placements = adPlan?.placements?.length ? adPlan.placements : defaultPlacements;
+  const budget = money(adPlan?.budget?.amount, adPlan?.budget?.currencyCode, { minimumFractionDigits: 0 });
+  const placements = adPlan?.placements ?? [];
   const asset = useMemo(() => renderCreative(creative.svg, creative.imageUrl), [creative.svg, creative.imageUrl]);
   const listing = safeHttps(product.url);
   const storyBackdrop = /^#[0-9a-f]{6}$/i.test(creative.design?.background) ? creative.design.background : undefined;
@@ -87,10 +84,10 @@ export default function ProductCard({ card, saving, onDecision }) {
               <dt>Cash freed up</dt>
               <dd>{product.hasPriceRange ? <small>From </small> : null}{cash}</dd>
             </div>}
-            {gross && <div className="profit" data-tone={profitTone}>
+            <div className="profit" data-tone={gross ? profitTone : undefined}>
               <dt>Gross profit</dt>
-              <dd>≈ {gross}</dd>
-            </div>}
+              {gross ? <dd>≈ {gross}</dd> : <dd className="profit-unavailable">Cost unavailable</dd>}
+            </div>
           </dl>
           {listing && <a className="listing" href={listing} target="_blank" rel="noreferrer">View listing <ArrowUpRight size={14} aria-hidden="true" /></a>}
         </div>
@@ -131,7 +128,7 @@ export default function ProductCard({ card, saving, onDecision }) {
               <Check size={20} />{actions.approve.label}
             </motion.span>
           </motion.div>
-          <p className="ad-plan">
+          {placements.length > 0 && <p className="ad-plan">
             <span className="ad-placements" role="group" aria-label="Planned platforms">
               {placements.map((name, index) => {
                 const platform = name.trim().toLowerCase();
@@ -146,9 +143,9 @@ export default function ProductCard({ card, saving, onDecision }) {
             </span>
             {budget && <>
               <span aria-hidden="true">·</span>
-              <strong>{budget} proposed budget</strong>
+              <strong>{budget} total budget</strong>
             </>}
-          </p>
+          </p>}
           <div className="decisions" aria-label="Ad decisions">
             {Object.entries(actions).map(([action, { label, icon: Icon, button }]) => (
               <button key={action} className={button} data-armed={armed === action || undefined} disabled={disabled} onClick={() => onDecision(action)}>

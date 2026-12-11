@@ -111,6 +111,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid currentColor; outline
 .review-finances .cash dd { font-size: clamp(2.75rem, 6vw, 4.75rem); }
 .review-finances .profit[data-tone='gain'] dd { color: var(--color-success-ink); }
 .review-finances .profit[data-tone='loss'] dd { color: var(--color-attention-ink); }
+.review-finances .profit .profit-unavailable { color: var(--color-muted); font: 650 1rem/1.2 var(--font-body); letter-spacing: normal; }
 .review-finances dd small { font-size: .4em; letter-spacing: -.02em; }
 .ad-plan { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .375rem; margin-top: 1rem; color: var(--color-muted); font-size: .8125rem; }
 .ad-placements, .ad-placement { display: inline-flex; align-items: center; gap: .375rem; }

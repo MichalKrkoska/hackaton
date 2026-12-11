@@ -33,4 +33,4 @@ Set headings, the wordmark, and prominent figures in **Space Grotesk**. Use **In
 
 Use **StockGone** in the masthead, page title, and sign-in branding. Keep StockGone’s identity independent of the connected merchant. Use sentence case and real values. Preferred labels include **Review creatives**, **Reject ad**, **Keep product**, **Approve ad**, and **Days listed**.
 
-Avoid “demo,” “temporary,” “example,” and placeholder merchant branding in the product UI. **Cash freed up** uses the unit selling price. Show **Gross profit** only when the Shopify cost is known. Round review figures to whole currency units and use `$` for USD. Place configured ad placements and the total budget above the action buttons.
+Avoid “demo,” “temporary,” “example,” and placeholder merchant branding in the product UI. **Cash freed up** uses the unit selling price. Show a **Gross profit** figure only when the Shopify cost is known and display **Cost unavailable** otherwise. Round review figures to whole currency units and use `$` for USD. Place configured ad placements and the total budget above the action buttons.
