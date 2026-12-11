@@ -19,8 +19,8 @@ function job(payload) {
   return { id: crypto.randomUUID(), payload, createdAt: Date.now() };
 }
 
-function photoResearchRequest(week) {
-  return week?.request?.payload?.includeReferenceAds === true;
+function hasRankedResearchRequest(week) {
+  return week?.request?.payload?.requireRankedAds === true;
 }
 
 async function runJobs(oasis, role, jobs, timeout = JOB_TIMEOUT) {
@@ -110,7 +110,7 @@ export async function startWeek(context, rows) {
   const now = Date.now();
   const [saved] = await CreativeWeek.filter({ week }, "created_date", 1);
   const existing = saved ? weekRow(saved) : null;
-  if (photoResearchRequest(existing)) return { status: "pending", week };
+  if (hasRankedResearchRequest(existing)) return { status: "pending", week };
   const products = rows ?? (await listRows(CreativeProduct)).map(productRow);
   const inStock = products.filter(({ product, state }) => product.stock > 0 && !state.hidden);
   const gaps = inStock.flatMap(({ id, product, state }) => state.plan?.researchGap
@@ -157,7 +157,7 @@ async function advanceResearch(context, week) {
   };
   let status = week.status;
   if (update.done) {
-    const templates = readTemplates(update.value, { requireAds: true });
+    const templates = readTemplates(update.value, { requireRanked: true });
     const searched = Boolean(templates) ||
       (Array.isArray(update.value?.templates) && update.value.templates.length === 0);
     research.lastSearchAt = new Date().toISOString();
@@ -202,7 +202,9 @@ function matchInput(row, week, excluded) {
   const { state, product } = row;
   return {
     product: productForCreative(product), brand: week.brand, preferences: week.preferences,
-    templates: week.templates.filter(({ id }) => !excluded.includes(id)),
+    templates: week.templates.filter(({ id }) => !excluded.includes(id)).map(({ referenceAd, ...template }) =>
+      ({ ...template, ...(referenceAd ? { popularity: referenceAd.popularity } : {}) })
+    ),
     approved: state.approved ? {
       templateId: state.approved.templateId, template: state.approved.template,
       design: state.approved.design,
@@ -234,7 +236,7 @@ function creatorJob(row, week, candidate, candidates) {
       matchReason: candidate.reason,
       visualDirection: candidate.direction ?? (candidate.variant === 0
         ? "Use the most suitable presentation for the template."
-        : "Make this materially different. Change the photo placement, hierarchy and copy angle."),
+        : "Vary the typography, spacing, and item-specific copy while keeping the reference layout and hook."),
       earlierVisuals: other.flatMap(({ id, templateId, design }) => design ? [{ id, templateId, design }] : []),
       feedback: (row.state.votes ?? []).slice(-12),
       approved: row.state.approved?.design ?? null,
@@ -341,7 +343,9 @@ export async function advanceProduct(context, productId, knownWeeks) {
     const sibling = plan.candidates.find((item) =>
       item.id !== candidate.id && item.templateId === candidate.templateId && item.creative
     );
-    if (design && sibling?.creative.design.layout === design.layout) {
+    if (design && template.visualLayout) {
+      design.layout = template.visualLayout;
+    } else if (design && sibling?.creative.design.layout === design.layout) {
       design.layout = design.layout === "split" ? "editorial" : "split";
     }
     candidate.status = design ? "ready" : "failed";
@@ -378,7 +382,7 @@ export async function drainJobs(context, { continuous = false } = {}) {
     listRows(CreativeProduct),
   ]);
   const latest = pending[0] ? weekRow(pending[0]) : null;
-  const research = (photoResearchRequest(latest)
+  const research = (hasRankedResearchRequest(latest)
     ? advanceResearch(context, latest)
     : continuous ? startWeek(context, records.map(productRow)) : Promise.resolve()).catch((error) => {
     console.error("StockGone research cycle:", error instanceof Error ? error.message : "Unknown error");

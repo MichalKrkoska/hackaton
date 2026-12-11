@@ -44,9 +44,16 @@ function entity() {
 
 const template = (id) => ({
   id, name: id, pattern: "Item first", evidence: "Observed test reference",
+  visualLayout: id === "editorial" ? "editorial" : "hero",
+  captionPattern: "Take [item] to the match.",
   ads: [{
     sourceUrl: "https://www.facebook.com/ads/library/?id=123", visualUrl: "https://scontent.fbcdn.net/ad.jpg",
     advertiser: "Example Resale", caption: "Shop the archive.", metric: "reach", value: "25,000", period: "Last 7 days",
+    popularity: {
+      rank: 1, sampleSize: 10, periodStart: new Date().toISOString().slice(0, 10),
+      periodEnd: new Date().toISOString().slice(0, 10),
+      comparisonUrl: "https://www.facebook.com/ads/library/", cohort: "UK static fashion ads, last seven days",
+    },
   }],
 });
 const canvas = (headline) => ({
@@ -106,7 +113,8 @@ test("oldest product first, original photo, reload, rejection, rematch and opt-o
   await settle();
   assert.equal(second.reviewId, first.reviewId);
   assert.equal(second.creative.templateId, first.creative.templateId);
-  assert.notEqual(second.creative.design.layout, first.creative.design.layout);
+  assert.equal(second.creative.design.layout, first.creative.design.layout);
+  assert.notEqual(second.creative.design.headline, first.creative.design.headline);
   const third = await reject(second);
   await settle();
   assert.equal(third.product.id, first.product.id);
@@ -262,6 +270,10 @@ test("research is stored in the trend library before matching", async () => {
   assert.deepEqual(match.payload.templates.map(({ id }) => id), trends.map(({ trend_key }) => trend_key));
   assert.equal(match.payload.templates[0].ads, undefined);
   assert.equal(calls.find(({ role }) => role === "creator").payload.matchReason, "Fits");
+  const source = calls.find(({ role }) => role === "creator").payload.template;
+  assert.equal(source.referenceAd.caption, template("editorial").ads[0].caption);
+  assert.equal(source.referenceAd.visualUrl, template("editorial").ads[0].visualUrl);
+  assert.equal(source.captionPattern, "Take [item] to the match.");
 });
 
 test("new patterns require an ad with a listing, an image, a caption and a popularity signal", () => {
@@ -274,6 +286,8 @@ test("new patterns require an ad with a listing, an image, a caption and a popul
     { ...ad, metric: "active" },
   ];
   assert.equal(readTemplates({ templates: [{ ...reference, ads: incomplete }] }, { requireAds: true }), null);
+  assert.equal(readTemplates({ templates: [{ ...reference, ads: [{ ...ad, popularity: undefined }] }] }, { requireRanked: true }), null);
+  assert.equal(readTemplates({ templates: [{ ...reference, ads: [{ ...ad, popularity: { ...ad.popularity, rank: 3 } }] }] }, { requireRanked: true }), null);
 });
 
 test("Oasis results are read from the thread of the original request", async (t) => {

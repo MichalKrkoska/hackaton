@@ -89,6 +89,11 @@ function ReferenceAd({ ad }) {
         </a>
         <p className="research-signal">{metricLabels[ad.metric] ?? ad.metric} · {ad.value}</p>
         <p>{ad.period}</p>
+        {ad.popularity ? <p>
+          {ad.popularity.rank} of {ad.popularity.sampleSize} · {ad.popularity.cohort}
+          {' · '}
+          <a className="listing" href={safeHttps(ad.popularity.comparisonUrl)} target="_blank" rel="noreferrer">View comparison</a>
+        </p> : <p>Popularity rank unavailable</p>}
         <p className="reference-caption">{ad.caption}</p>
       </div>
     </div>
