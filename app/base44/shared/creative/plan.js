@@ -1,7 +1,7 @@
 const THREE_DAYS = 3 * 86_400_000;
 const WARM_COUNT = 3;
 
-export const DESIGN_VERSION = 1;
+export const DESIGN_VERSION = 2;
 
 export function latestVote(state, reviewId, creativeId) {
   return (state.votes ?? []).findLast((vote) => vote.reviewId === reviewId && vote.creativeId === creativeId);

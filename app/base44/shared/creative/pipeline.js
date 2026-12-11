@@ -66,7 +66,8 @@ function workPending(state) {
 
 function needsDesignRefresh(state) {
   const { plan } = state;
-  return plan && !plan.closed && !plan.initialMatch && !plan.rematch && !plan.rematchNeeded &&
+  return plan && !plan.closed && !plan.initialMatch && !plan.designMatch && !plan.refreshingDesigns &&
+    !plan.rematch && !plan.rematchNeeded &&
     !plan.researchGap && plan.designVersion !== DESIGN_VERSION &&
     usableCandidates(state).some(({ creative, status }) =>
       status === "ready" && !creative?.design?.artboard
@@ -411,8 +412,13 @@ export async function advanceProduct(context, productId, knownWeeks) {
       const matches = readMatches(matchResult.value, match.payload.templates, excludedTemplates(state));
       if (matchKey === "designMatch") {
         const concepts = matches?.filter(({ concept }) => concept);
-        if (concepts?.length) {
-          plan.matches = concepts;
+        const priorMatches = plan.matches.filter(({ templateId }) =>
+          plan.templates.some(({ id }) => id === templateId) && !excludedTemplates(state).includes(templateId)
+        );
+        const briefs = concepts?.length ? concepts : matches?.length ? matches : priorMatches;
+        if (briefs.length) {
+          plan.matches = briefs;
+          plan.designVersion = DESIGN_VERSION;
           plan.refreshingDesigns = true;
         }
       } else if (matches) plan.matches = matches;
