@@ -1,10 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Check, Facebook, ImageOff, Instagram, Shield, X } from 'lucide-react';
+import { ArrowUpRight, Check, Facebook, Globe, ImageOff, Instagram, Shield, X } from 'lucide-react';
 import { motion, useIsPresent, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
 import { money, renderCreative, safeHttps } from './creative';
 
 const exitCard = (direction) => ({ x: direction * 210, opacity: 0 });
 const placementIcons = new Map([['instagram', Instagram], ['facebook', Facebook]]);
+const placementLogos = new Map(['meta', 'pinterest', 'tiktok'].map(name => [name, `/platforms/${name}.svg`]));
+const defaultPlacements = ['Instagram', 'Facebook'];
 const actions = {
   reject_creative: { label: 'Reject ad', icon: X, button: 'button' },
   hide_product: { label: 'Keep product', icon: Shield, button: 'button button--quiet' },
@@ -43,6 +45,7 @@ export default function ProductCard({ card, saving, onDecision }) {
   const gross = money(grossAmount, price.currencyCode, wholeMoney);
   const profitTone = grossAmount > -.5 && grossAmount < .5 ? undefined : grossAmount > 0 ? 'gain' : 'loss';
   const budget = money(adPlan?.budget?.amount, adPlan?.budget?.currencyCode, { minimumFractionDigits: 0 });
+  const placements = adPlan?.placements?.length ? adPlan.placements : defaultPlacements;
   const asset = useMemo(() => renderCreative(creative.svg, creative.imageUrl), [creative.svg, creative.imageUrl]);
   const listing = safeHttps(product.url);
   const storyBackdrop = /^#[0-9a-f]{6}$/i.test(creative.design?.background) ? creative.design.background : undefined;
@@ -126,20 +129,24 @@ export default function ProductCard({ card, saving, onDecision }) {
               <Check size={20} />{actions.approve.label}
             </motion.span>
           </motion.div>
-          {budget && adPlan.placements?.length > 0 && <p className="ad-plan">
-            <span className="ad-placements">
-              {adPlan.placements.map((name, index) => {
-                const Icon = placementIcons.get(name.trim().toLowerCase());
+          <p className="ad-plan">
+            <span className="ad-placements" role="group" aria-label="Planned platforms">
+              {placements.map((name, index) => {
+                const platform = name.trim().toLowerCase();
+                const logo = placementLogos.get(platform);
+                const Icon = placementIcons.get(platform) ?? Globe;
                 return <span className="ad-placement" key={name}>
-                  {index > 0 && <span className="placement-separator">+</span>}
-                  {Icon && <Icon size={15} aria-hidden="true" />}
+                  {index > 0 && <span className="placement-separator" aria-hidden="true">+</span>}
+                  {logo ? <img src={logo} alt="" width="15" height="15" /> : <Icon size={15} aria-hidden="true" />}
                   {name}
                 </span>;
               })}
             </span>
-            <span aria-hidden="true">·</span>
-            <strong>{budget} total budget</strong>
-          </p>}
+            {budget && <>
+              <span aria-hidden="true">·</span>
+              <strong>{budget} total budget</strong>
+            </>}
+          </p>
           <div className="decisions" aria-label="Ad decisions">
             {Object.entries(actions).map(([action, { label, icon: Icon, button }]) => (
               <button key={action} className={button} data-armed={armed === action || undefined} disabled={disabled} onClick={() => onDecision(action)}>
