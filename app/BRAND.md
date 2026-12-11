@@ -26,7 +26,7 @@ Set headings, the wordmark, and prominent figures in **Space Grotesk**. Use **In
 - **Research.** Show the original Oasis avatars in color. Use a flat green fill for the status dot and moving handoff dots during an active run. Give each ad reference a source link and its observed signal when available.
 - **Buttons.** Use `.button` for secondary actions, `.button--primary` for neutral primary actions, and `.button--approve` for approval. Use Lucide for functional icons alongside a label or an accessible name.
 - **Images:** Use the merchant’s original product photography. Preserve the item’s color, texture, and condition. Fit the photo without cropping out essential details.
-- **States.** Use a visible loading, empty, error, or success message where it helps the merchant. Use the darker green for confirmed success on white and pair it with a label. Keep queued states and navigation neutral. Keep the primary action and keyboard focus visible.
+- **States.** Keep queue loading, empty, and connection states in the page. Use one compact toast for decision feedback. Let confirmations clear automatically and keep failed saves visible with **Retry**. Use the darker green for the approval icon and keep the toast text neutral.
 
 ## UI copy
 

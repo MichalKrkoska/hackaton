@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check, CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { base44 } from '@/api/base44Client';
 import ProductCard from '@/ProductCard';
@@ -18,10 +18,27 @@ async function reviewRequestFor(name, input) {
 }
 
 const feedback = {
-  approve: 'Ad approved and saved.',
+  approve: 'Ad approved.',
   reject_creative: 'Ad rejected.',
-  hide_product: 'Product kept out of the clearance queue.',
+  hide_product: 'Product kept.',
 };
+
+function DecisionToast({ notice, onDismiss, onRetry }) {
+  const Icon = notice?.kind === 'error' ? CircleAlert : notice?.kind === 'info' ? Info : CircleCheck;
+
+  return (
+    <>
+      <div className="sr-only" role="status" aria-atomic="true">{notice?.kind !== 'error' && notice?.text}</div>
+      <div className="sr-only" role="alert" aria-atomic="true">{notice?.kind === 'error' && notice.text}</div>
+      {notice && <div className="decision-toast" data-kind={notice.kind}>
+        <Icon className="decision-toast-icon" size={19} aria-hidden="true" />
+        <p>{notice.text}</p>
+        {notice.retry && <button className="toast-retry" type="button" onClick={() => onRetry(notice.retry)}>Retry</button>}
+        <button className="toast-dismiss" type="button" aria-label="Dismiss notification" onClick={onDismiss}><X size={16} aria-hidden="true" /></button>
+      </div>}
+    </>
+  );
+}
 
 export default function App() {
   const [screen, setScreen] = useState(screenFromHash);
@@ -58,10 +75,19 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const changeScreen = () => setScreen(screenFromHash());
+    const changeScreen = () => {
+      setScreen(screenFromHash());
+      setNotice(null);
+    };
     window.addEventListener('hashchange', changeScreen);
     return () => window.removeEventListener('hashchange', changeScreen);
   }, []);
+
+  useEffect(() => {
+    if (!notice || notice.kind === 'error') return;
+    const timer = window.setTimeout(() => setNotice(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   useEffect(() => {
     if (screen === 'review') loadReview();
@@ -91,13 +117,13 @@ export default function App() {
       });
       setDirection(action === 'approve' ? 1 : action === 'reject_creative' ? -1 : 0);
       setReview(data);
-      setNotice({ text: feedback[action], approved: action === 'approve' });
+      setNotice({ text: feedback[action], kind: action === 'approve' ? 'success' : 'neutral' });
     } catch (error) {
       const status = error?.response?.status ?? error?.status;
       if (status === 409) {
         setReview({ status: 'loading' });
-        setNotice({ text: 'This card changed. Your queue is refreshing.' });
-      } else setNotice({ text: 'Couldn’t save your decision. Try again.' });
+        setNotice({ text: 'This card changed. Refreshing your queue.', kind: 'info' });
+      } else setNotice({ text: 'Couldn’t save your decision.', kind: 'error', retry: action });
       pending.current = false;
       if (status === 409) loadReview();
     } finally {
@@ -143,7 +169,7 @@ export default function App() {
                 {card && <ProductCard key={card.creative.id} card={card} saving={saving} onDecision={decide} />}
               </AnimatePresence>
             </div>
-            <p className={notice?.approved ? 'decision-notice success-ink' : 'decision-notice'} role="status">{notice?.text}</p>
+            <DecisionToast notice={notice} onDismiss={() => setNotice(null)} onRetry={decide} />
           </section>
         )}
       </main>

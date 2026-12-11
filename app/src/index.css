@@ -114,7 +114,35 @@ button:focus-visible, a:focus-visible { outline: 2px solid currentColor; outline
 .decisions .button:first-child { justify-self: start; }
 .decisions .button:last-child { justify-self: end; }
 .decisions .button[data-armed] { outline: 2px solid currentColor; outline-offset: 2px; }
-.decision-notice { min-height: 1rem; margin-top: .5rem; color: var(--color-muted); text-align: center; font-size: .75rem; }
+.decision-toast {
+  position: fixed;
+  z-index: 5;
+  inset: auto max(1.25rem, env(safe-area-inset-right)) max(1.25rem, env(safe-area-inset-bottom)) auto;
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  width: max-content;
+  min-width: min(15rem, calc(100vw - 2rem));
+  max-width: min(24rem, calc(100vw - 2rem));
+  padding: .5rem .5rem .5rem .8125rem;
+  border: 1px solid var(--color-line);
+  border-radius: .5rem;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  box-shadow: 0 4px 16px #00000017;
+  font-size: .875rem;
+  animation: toast-in .16s ease-out;
+}
+.decision-toast p { flex: 1; font-weight: 600; }
+.decision-toast-icon { flex: none; color: var(--color-muted); }
+.decision-toast[data-kind='success'] .decision-toast-icon { color: var(--color-success-ink); }
+.decision-toast[data-kind='error'] .decision-toast-icon { color: #a12626; }
+.toast-dismiss, .toast-retry { flex: none; min-height: 2rem; padding: 0 .375rem; border: 0; border-radius: .25rem; background: transparent; }
+.toast-dismiss { display: grid; place-items: center; width: 2rem; color: var(--color-muted); }
+.toast-retry { font-size: .8125rem; font-weight: 700; }
+.toast-dismiss:hover, .toast-retry:hover { background: var(--color-hover); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(.25rem); } }
+@media (prefers-reduced-motion: reduce) { .decision-toast { animation: none; } }
 .success-ink { color: var(--color-success-ink); }
 .status { display: grid; min-height: 15rem; place-content: center; justify-items: center; gap: .875rem; padding: 1.5rem; border-block: 1px solid var(--color-line); text-align: center; }
 .caught-up h2, .scout h2, .references h2 { font: 700 1.3rem/1.2 var(--font-display); letter-spacing: -.035em; }
@@ -173,6 +201,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid currentColor; outline
   .creative { width: min(100%, clamp(11.75rem, 29svh, 14rem)); }
   .decisions { grid-template-columns: 1fr auto 1fr; }
   .decisions .button { width: 100%; padding-inline: .375rem; }
+  .decision-toast { inset: calc(4rem + .625rem) .75rem auto; width: auto; max-width: none; }
 }
 
 @media (max-width: 23rem) {
