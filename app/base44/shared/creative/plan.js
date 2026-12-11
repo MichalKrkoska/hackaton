@@ -1,6 +1,8 @@
 const THREE_DAYS = 3 * 86_400_000;
 const WARM_COUNT = 3;
 
+export const DESIGN_VERSION = 1;
+
 export function latestVote(state, reviewId, creativeId) {
   return (state.votes ?? []).findLast((vote) => vote.reviewId === reviewId && vote.creativeId === creativeId);
 }
@@ -29,9 +31,10 @@ export function usableCandidates(state) {
 export function fillCandidates(state, matches) {
   const plan = state.plan;
   const candidates = [...plan.candidates];
-  let count = usableCandidates(state).length;
+  const currentBatch = (candidate) => !plan.refreshingDesigns || candidate.designVersion === DESIGN_VERSION;
+  let count = usableCandidates(state).filter(currentBatch).length;
   for (const match of matches) {
-    const used = candidates.filter((candidate) => candidate.templateId === match.templateId);
+    const used = candidates.filter((candidate) => candidate.templateId === match.templateId && currentBatch(candidate));
     const rejected = rejectionCounts(state).get(match.templateId) ?? 0;
     if (count >= WARM_COUNT) break;
     if (rejected >= 2 || plan.retiredTemplates?.includes(match.templateId)) continue;
@@ -41,7 +44,7 @@ export function fillCandidates(state, matches) {
       candidates.push({
         id: crypto.randomUUID(), templateId: match.templateId, reason: match.reason,
         conceptBrief: { concept: match.concept, hook: match.hook, visualBrief: match.visualBrief },
-        variant: used.length, status: "queued",
+        variant: used.length, status: "queued", designVersion: plan.designVersion,
       });
       count++;
       continue;
@@ -50,7 +53,7 @@ export function fillCandidates(state, matches) {
     for (let variant = used.length; variant < 2 && count < WARM_COUNT; variant++) {
       candidates.push({
         id: crypto.randomUUID(), templateId: match.templateId, reason: match.reason,
-        variant, status: "queued",
+        variant, status: "queued", designVersion: plan.designVersion,
       });
       count++;
     }
@@ -112,7 +115,8 @@ export function decide(state, creative, action, now, triageEnabled = false) {
 }
 
 export function finishIfExhausted(state, now) {
-  if (state.plan.triage || state.plan.researchGap || state.plan.rematchNeeded || state.plan.rematch || usableCandidates(state).length) return;
+  if (state.plan.triage || state.plan.researchGap || state.plan.rematchNeeded || state.plan.rematch ||
+      state.plan.designMatch || usableCandidates(state).length) return;
   state.plan.closed = true;
   state.cooldownUntil = now + THREE_DAYS;
 }
@@ -146,7 +150,7 @@ export function applyTriage(state, job, decision) {
     if (match && !plan.retiredTemplates?.includes(templateId)) {
       plan.candidates.push({
         id: crypto.randomUUID(), templateId, reason: match.reason, direction: decision.direction,
-        variant: candidates.length, status: "queued",
+        variant: candidates.length, status: "queued", designVersion: plan.designVersion,
       });
     }
   }

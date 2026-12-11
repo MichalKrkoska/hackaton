@@ -23,7 +23,8 @@ export function rankProducts(rows, now = Date.now()) {
 
 function readyCandidate(state) {
   const ready = usableCandidates(state).filter(({ status }) => status === "ready");
-  return ready.find(({ id }) => id === state.plan?.currentId) ?? ready[0];
+  return ready.find(({ id }) => id === state.plan?.currentId)
+    ?? ready.find(({ creative }) => creative?.design.artboard) ?? ready[0];
 }
 
 export function recommendReview(rows, rowId) {
@@ -34,6 +35,7 @@ export function recommendReview(rows, rowId) {
   });
   return ready.find(({ row }) => row.id === rowId)
     ?? ready.find(({ row, candidate }) => row.state.plan.currentId === candidate.id)
+    ?? ready.find(({ candidate }) => candidate.creative?.design.artboard)
     ?? ready.find(({ row }) => row.state.plan.reviewId)
     ?? ready[0]
     ?? { status: products.some(({ state }) => !state.plan?.closed) ? "not_ready" : "empty" };

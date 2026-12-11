@@ -1,5 +1,5 @@
 import { readCreative, readMatches, readTemplates, readTriage, researchInput } from "./agents.js";
-import { applyTriage, fillCandidates, finishIfExhausted, preferenceSummary, rejectionCounts, usableCandidates } from "./plan.js";
+import { applyTriage, DESIGN_VERSION, fillCandidates, finishIfExhausted, preferenceSummary, rejectionCounts, usableCandidates } from "./plan.js";
 import { eligible, rankProducts } from "./recommender.js";
 import { compareAndSet, listRows, productRow, saveReview, weekRow } from "./store.js";
 import { recentTrends, saveTrends } from "./trends.js";
@@ -60,8 +60,17 @@ function excludedTemplates(state) {
 
 function workPending(state) {
   const plan = state.plan;
-  return plan && !plan.closed && (plan.initialMatch || plan.rematch || plan.rematchNeeded || plan.triage ||
+  return plan && !plan.closed && (plan.initialMatch || plan.designMatch || plan.rematch || plan.rematchNeeded || plan.triage ||
     usableCandidates(state).some(({ status }) => status === "queued" || status === "generating"));
+}
+
+function needsDesignRefresh(state) {
+  const { plan } = state;
+  return plan && !plan.closed && !plan.initialMatch && !plan.rematch && !plan.rematchNeeded &&
+    !plan.researchGap && plan.designVersion !== DESIGN_VERSION &&
+    usableCandidates(state).some(({ creative, status }) =>
+      status === "ready" && !creative?.design?.artboard
+    );
 }
 
 function canStartPlan(state, week, now) {
@@ -243,6 +252,7 @@ function matchInput(row, week, excluded) {
 function initialPlan(row, week) {
   return {
     week: week.week,
+    designVersion: DESIGN_VERSION,
     matches: [],
     candidates: [],
     templates: week.templates,
@@ -263,6 +273,7 @@ function creatorJob(row, week, candidate, candidates) {
       visualDirection: candidate.direction ?? (candidate.variant === 0
         ? "Use the most suitable presentation for the template."
         : "Change the photo position, color and opening hook to support the new concept."),
+      designRefresh: Boolean(row.state.plan.refreshingDesigns),
       earlierVisuals: other.flatMap(({ id, templateId, creative }) =>
         creative?.design ? [{ id, templateId, design: creative.design }] : []
       ),
@@ -300,6 +311,30 @@ function completeCreative(candidate, creative, previewStatus) {
   delete candidate.previewRevision;
 }
 
+function artboardClashes(design, candidates, id) {
+  const signature = ({ artboard, background }) => {
+    const photo = artboard.find(({ kind }) => kind === "photo");
+    const { font } = artboard.find(({ kind }) => kind === "headline");
+    return { photo, font, background };
+  };
+  const next = signature(design);
+  return candidates.filter((item) => item.id !== id)
+    .map((item) => item.previewDraft?.design ?? item.creative?.design)
+    .filter((other) => other?.artboard)
+    .find((other) => {
+      const previous = signature(other);
+      const samePosition = Math.abs(previous.photo.x - next.photo.x) < 100 &&
+        Math.abs(previous.photo.y - next.photo.y) < 180 &&
+        Math.abs(previous.photo.width - next.photo.width) < 140 &&
+        Math.abs(previous.photo.rotation - next.photo.rotation) < 7;
+      const colors = [1, 3, 5].map((start) =>
+        parseInt(previous.background.slice(start, start + 2), 16) - parseInt(next.background.slice(start, start + 2), 16)
+      );
+      const sameColor = Math.hypot(...colors) < 85;
+      return Number(samePosition) + Number(sameColor) + Number(previous.font === next.font) >= 2;
+    });
+}
+
 export async function advanceProduct(context, productId, knownWeeks) {
   const { CreativeProduct, CreativeWeek } = context.entities;
   const [record, weekRecords] = await Promise.all([
@@ -327,6 +362,15 @@ export async function advanceProduct(context, productId, knownWeeks) {
   if (!week) return;
 
   const before = JSON.stringify(state);
+  if (needsDesignRefresh(state)) {
+    const excluded = excludedTemplates(state);
+    const templates = await recentTrends(context.entities.CreativeTrend);
+    if (templates.some(({ id }) => !excluded.includes(id))) {
+      plan.designVersion = DESIGN_VERSION;
+      plan.templates = [...new Map([...(plan.templates ?? []), ...templates].map(template => [template.id, template])).values()];
+      plan.designMatch = job(matchInput(row, { ...week, templates }, excluded));
+    }
+  }
   if (plan.rematchNeeded && !plan.rematch) {
     const templates = await recentTrends(context.entities.CreativeTrend);
     plan.templates = [...new Map([...(plan.templates ?? []), ...templates].map((template) => [template.id, template])).values()];
@@ -350,7 +394,8 @@ export async function advanceProduct(context, productId, knownWeeks) {
     row.revision++;
   }
 
-  const match = plan.initialMatch ?? plan.rematch;
+  const matchKey = plan.initialMatch ? "initialMatch" : plan.designMatch ? "designMatch" : "rematch";
+  const match = plan[matchKey];
   const triage = plan.triage;
   const candidates = usableCandidates(state).filter((candidate) => candidate.status === "generating");
   const [matched, rendered, triaged] = await Promise.all([
@@ -362,18 +407,23 @@ export async function advanceProduct(context, productId, knownWeeks) {
 
   const matchResult = match && matched.get(match.id);
   if (matchResult) {
-    const key = plan.initialMatch ? "initialMatch" : "rematch";
     if (matchResult.done) {
       const matches = readMatches(matchResult.value, match.payload.templates, excludedTemplates(state));
-      if (matches) plan.matches = matches;
-      delete plan[key];
-      if (key === "initialMatch" && !matches) plan.failed = true;
-      if (matches?.length === 0 && !state.approved && !plan.researchAsked) {
+      if (matchKey === "designMatch") {
+        const concepts = matches?.filter(({ concept }) => concept);
+        if (concepts?.length) {
+          plan.matches = concepts;
+          plan.refreshingDesigns = true;
+        }
+      } else if (matches) plan.matches = matches;
+      delete plan[matchKey];
+      if (matchKey === "initialMatch" && !matches) plan.failed = true;
+      if (matchKey !== "designMatch" && matches?.length === 0 && !state.approved && !plan.researchAsked) {
         const reason = typeof matchResult.value.gap === "string" ? matchResult.value.gap.trim().slice(0, 500) : "";
         plan.researchGap = { id: match.id, reason: reason || "No existing template fits this item." };
         plan.researchAsked = true;
       }
-    } else plan[key] = matchResult;
+    } else plan[matchKey] = matchResult;
   }
 
   for (const candidate of candidates) {
@@ -390,7 +440,9 @@ export async function advanceProduct(context, productId, knownWeeks) {
       const decision = result.value?.previewDecision;
       if (decision === "accept") {
         completeCreative(candidate, draft, "accepted");
-      } else if (decision === "revise" && design && candidate.previewRevision === 0) {
+      } else if (decision === "revise" && design && candidate.previewRevision === 0 &&
+          (!candidate.request.payload.designRefresh ||
+            (design.artboard && !artboardClashes(design, plan.candidates, candidate.id)))) {
         design.composition ??= draft.design.composition;
         const { reviewStory: _reviewStory, ...base } = draft;
         const revised = { ...base, design };
@@ -401,6 +453,16 @@ export async function advanceProduct(context, productId, knownWeeks) {
         completeCreative(candidate, ["revise", "reject"].includes(decision) ? null : draft, "unavailable");
       }
       continue;
+    }
+    if (candidate.request.payload.designRefresh && result.value?.status !== "no_fit") {
+      const resembling = design?.artboard ? artboardClashes(design, plan.candidates, candidate.id) : null;
+      if (!design?.artboard || resembling) {
+        if (!candidate.request.payload.diversityRetry) {
+          candidate.request = job({ ...candidate.request.payload, diversityRetry: true, resembling,
+            visualDirection: "Submit a complete artboard with a different dominant color, headline font, and photo placement or rotation." });
+        } else completeCreative(candidate, null);
+        continue;
+      }
     }
     if (result.value?.status === "no_fit" && typeof result.value.reason === "string" && result.value.reason.trim()) {
       const feedback = plan.creatorFeedback ?? [];
@@ -437,6 +499,12 @@ export async function advanceProduct(context, productId, knownWeeks) {
   } else if (triageResult) plan.triage = triageResult;
 
   if (!plan.initialMatch) {
+    if (plan.refreshingDesigns && plan.candidates.some(({ status, creative }) => status === "ready" && creative?.design?.artboard)) {
+      plan.candidates = plan.candidates.map(candidate =>
+        candidate.id !== plan.currentId && candidate.status === "ready" && !candidate.creative?.design?.artboard
+          ? { ...candidate, status: "retired" } : candidate
+      );
+    }
     plan.candidates = fillCandidates(state, plan.matches);
     if (state.approved && !plan.matches.length && !plan.rematch) plan.closed = true;
     else finishIfExhausted(state, Date.now());
@@ -465,7 +533,7 @@ export async function drainJobs(context, { continuous = false } = {}) {
   }
   const now = Date.now();
   const products = rankProducts(records.map(productRow), now).filter(({ state }) =>
-    canStartPlan(state, ready[0].week, now) || workPending(state)
+    canStartPlan(state, ready[0].week, now) || needsDesignRefresh(state) || workPending(state)
   );
   products.sort((first, second) =>
     Number(!first.state.plan?.reviewId) - Number(!second.state.plan?.reviewId) ||

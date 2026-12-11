@@ -198,6 +198,47 @@ test("the creator reviews distinct angles, can revise once, and serves the exact
   assert.ok(second.creative.svg.includes(photo));
 });
 
+test("the worker replaces unshown legacy drafts, keeps the active card, and retries a similar draft", async () => {
+  const { calls, context, entities, settle } = await fixture();
+  const first = await nextReview(context);
+  const record = entities.CreativeProduct.records().find(({ shopify_id }) => shopify_id === first.product.id);
+  const state = JSON.parse(record.review);
+  delete state.plan.designVersion;
+  for (const candidate of state.plan.candidates) delete candidate.designVersion;
+  record.review = JSON.stringify(state);
+  context.oasis.replies = async (role, ids) => new Map(calls.filter(call => call.role === role && ids.has(call.id))
+    .map(({ id, payload }) => {
+      if (role === "matchmaker") return [id, { matches: ["gift", "detail", "use"].map(concept => ({
+        templateId: payload.templates[0].id, reason: "Fits", concept, hook: `A ${concept} hook`, visualBrief: `A ${concept} scene`,
+      })) }];
+      const distinct = payload.diversityRetry || payload.conceptBrief.concept === "use";
+      const font = distinct ? (payload.diversityRetry ? "mono" : "serif") : "display";
+      const background = distinct ? (payload.diversityRetry ? "#4422aa" : "#117722") : "#9d2222";
+      const headline = { gift: "The box has competition.", detail: "Look at the stitching.", use: "Room for the extras." };
+      return [id, { ...canvas(headline[payload.conceptBrief.concept]), background, valueProp: "Original listing photo",
+        artboard: [
+          { kind: "photo", x: 130, y: distinct && !payload.diversityRetry ? 400 : 620, width: 800, height: 840,
+            rotation: payload.diversityRetry ? 10 : -6 },
+          { kind: "headline", x: 135, y: 150, width: 800, height: 250, color: "#ffffff", font, align: "left", size: 108 },
+          { kind: "value", x: 120, y: 1510, width: 800, height: 90, color: "#ffffff", font, align: "left", size: 46 },
+          { kind: "cta", x: 120, y: 1670, width: 700, height: 90, color: "#ffffff", font, align: "left", size: 43 },
+        ],
+      }];
+    }));
+  for (let i = 0; i < 3; i++) await settle();
+  assert.equal((await nextReview(context)).creative.id, first.creative.id);
+  const ready = JSON.parse(record.review).plan.candidates.filter(candidate => candidate.status === "ready" && candidate.id !== first.creative.id);
+  assert.equal(ready.length, 3);
+  assert.ok(ready.every(candidate => candidate.creative.design.artboard));
+  assert.equal(new Set(ready.map(candidate => candidate.creative.design.background)).size, 3);
+  assert.ok(calls.some(({ payload }) => payload.diversityRetry && payload.conceptBrief.concept === "detail"));
+  const second = await recordDecision(context, {
+    reviewId: first.reviewId, creativeId: first.creative.id, action: "reject_creative",
+  });
+  assert.equal(second.creative.design.headline, "The box has competition.");
+  assert.equal(second.creative.imageUrl, photo);
+});
+
 test("oldest product first, original photo, reload, rejection, rematch and opt-out", async () => {
   const { context, entities, calls, settle } = await fixture();
   const first = await nextReview(context);
