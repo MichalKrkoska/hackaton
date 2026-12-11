@@ -2,6 +2,7 @@ import { readCreative, readMatches, readTemplates, readTriage, researchInput } f
 import { applyTriage, fillCandidates, finishIfExhausted, preferenceSummary, rejectionCounts, usableCandidates } from "./plan.js";
 import { eligible, rankProducts } from "./recommender.js";
 import { compareAndSet, listRows, productRow, saveReview, weekRow } from "./store.js";
+import { recentTrends, saveTrends } from "./trends.js";
 
 const JOB_TIMEOUT = 12 * 60_000;
 
@@ -91,31 +92,56 @@ async function refreshSnapshot(entity, firstRow, product, snapshot) {
 }
 
 export async function startWeek(context) {
-  const { CreativeWeek, CreativeProduct } = context.entities;
+  const { CreativeWeek, CreativeProduct, CreativeTrend } = context.entities;
   const week = weekKey();
-  const [existing] = await CreativeWeek.filter({ week }, "created_date", 1);
-  if (existing) return { status: existing.status, week };
-  const [brand, products] = await Promise.all([context.fetchBrand(), listRows(CreativeProduct)]);
-  const preferences = preferenceSummary(products.map(productRow));
-  const request = job(researchInput(brand, preferences));
-  const row = await CreativeWeek.create({
-    week, status: "pending", research: JSON.stringify({ request, brand, preferences }),
-  });
-  await advanceResearch(context, weekRow(row));
+  const hour = new Date().toISOString().slice(0, 13);
+  const [saved] = await CreativeWeek.filter({ week }, "created_date", 1);
+  const existing = saved ? weekRow(saved) : null;
+  if (existing?.request && (existing.lastRunHour || existing.status === "pending")) {
+    return { status: "pending", week };
+  }
+  if (existing?.lastRunHour === hour) return { status: existing.status, week };
+
+  const templates = await recentTrends(CreativeTrend);
+  const [brand, preferences] = existing
+    ? [existing.brand, existing.preferences]
+    : await Promise.all([
+      context.fetchBrand(),
+      listRows(CreativeProduct).then((rows) => preferenceSummary(rows.map(productRow))),
+    ]);
+  const observations = await context.fetchObservations?.() ?? [];
+  const request = job(researchInput(brand, preferences, templates, observations));
+  const research = JSON.stringify({ brand, preferences, request, lastRunHour: hour, templates: existing?.templates });
+  const status = templates.length || existing?.templates?.length ? "ready" : "pending";
+  let record;
+  if (existing) {
+    if (!(await compareAndSet(CreativeWeek, existing, { status, research }))) {
+      return { status: "pending", week };
+    }
+    record = weekRow({ ...existing, revision: existing.revision + 1, status, research });
+  } else {
+    record = weekRow(await CreativeWeek.create({ week, status, research }));
+  }
+  await advanceResearch(context, record);
   return { status: "pending", week };
 }
 
 async function advanceResearch(context, week) {
-  const [update] = (await runJobs(context.oasis, "researcher", [week.request])).values();
+  const [update] = (await runJobs(context.oasis, "researcher", [week.request], 45 * 60_000)).values();
   if (!update) return;
-  const templates = update.done ? readTemplates(update.value) : null;
-  const research = { brand: week.brand, preferences: week.preferences, request: week.request };
-  if (templates) research.templates = templates;
-  if (!update.done) research.request = update;
-  await compareAndSet(context.entities.CreativeWeek, week, {
-    status: update.done ? (templates ? "ready" : "failed") : "pending",
-    research: JSON.stringify(research),
-  });
+  const research = { brand: week.brand, preferences: week.preferences, lastRunHour: week.lastRunHour };
+  let status = week.status;
+  if (update.done) {
+    const templates = readTemplates(update.value);
+    if (templates) {
+      await saveTrends(context.entities.CreativeTrend, templates, new Date(week.request.createdAt).toISOString());
+      status = "ready";
+    } else if (week.status !== "ready") {
+      status = "failed";
+    }
+  } else research.request = update;
+  if (week.templates?.length) research.templates = week.templates;
+  await compareAndSet(context.entities.CreativeWeek, week, { status, research: JSON.stringify(research) });
 }
 
 function matchInput(row, week, excluded) {
@@ -136,12 +162,13 @@ function initialPlan(row, week) {
     week: week.week,
     matches: [],
     candidates: [],
+    templates: week.templates,
     initialMatch: job(matchInput(row, week, [])),
   };
 }
 
 function creatorJob(row, week, candidate, candidates) {
-  const template = week.templates.find(({ id }) => id === candidate.templateId);
+  const template = (row.state.plan.templates ?? week.templates ?? []).find(({ id }) => id === candidate.templateId);
   const other = candidates.filter(({ id }) => id !== candidate.id).slice(-12);
   return {
     id: candidate.id, createdAt: Date.now(),
@@ -172,9 +199,11 @@ export async function advanceProduct(context, productId, knownWeeks) {
   const newest = weeks[0];
   let plan = state.plan;
   if (!plan || (plan.week !== newest.week && (plan.closed || !plan.reviewId))) {
-    plan = initialPlan(row, newest);
+    const templates = await recentTrends(context.entities.CreativeTrend);
+    if (!templates.length && !newest.templates?.length) return;
+    plan = initialPlan(row, { ...newest, templates: templates.length ? templates : newest.templates });
     state.plan = plan;
-    if (!(await saveReview(CreativeProduct, row, state))) return;
+    if (!(await saveReview(CreativeProduct, row, state))) return true;
     row.revision++;
   }
   if (plan.closed) return;
@@ -183,7 +212,10 @@ export async function advanceProduct(context, productId, knownWeeks) {
 
   const before = JSON.stringify(state);
   if (plan.rematchNeeded && !plan.rematch) {
-    plan.rematch = job(matchInput(row, week, excludedTemplates(state)));
+    const recent = await recentTrends(context.entities.CreativeTrend);
+    const templates = recent.length ? recent : (plan.templates ?? week.templates ?? []);
+    plan.templates = [...new Map([...(plan.templates ?? []), ...templates].map((template) => [template.id, template])).values()];
+    plan.rematch = job(matchInput(row, { ...week, templates }, excludedTemplates(state)));
     plan.rematchNeeded = false;
     plan.rematchUsed = true;
   }
@@ -199,7 +231,7 @@ export async function advanceProduct(context, productId, knownWeeks) {
     }
   }
   if (JSON.stringify(state) !== before) {
-    if (!(await saveReview(CreativeProduct, row, state))) return;
+    if (!(await saveReview(CreativeProduct, row, state))) return true;
     row.revision++;
   }
 
@@ -217,7 +249,7 @@ export async function advanceProduct(context, productId, knownWeeks) {
   if (matchResult) {
     const key = plan.initialMatch ? "initialMatch" : "rematch";
     if (matchResult.done) {
-      const matches = readMatches(matchResult.value, week.templates, excludedTemplates(state));
+      const matches = readMatches(matchResult.value, match.payload.templates, excludedTemplates(state));
       if (matches) plan.matches = matches;
       delete plan[key];
       if (key === "initialMatch" && !matches) plan.failed = true;
@@ -232,7 +264,7 @@ export async function advanceProduct(context, productId, knownWeeks) {
       continue;
     }
     const design = readCreative(result.value);
-    const template = week.templates.find(({ id }) => id === candidate.templateId);
+    const template = candidate.request.payload.template;
     // If both prewarmed takes picked the same composition, make the fallback visually distinct.
     const sibling = plan.candidates.find((item) =>
       item.id !== candidate.id && item.templateId === candidate.templateId && item.creative
@@ -261,7 +293,7 @@ export async function advanceProduct(context, productId, knownWeeks) {
     else finishIfExhausted(state, Date.now());
   }
   plan.workedAt = Date.now();
-  await saveReview(CreativeProduct, row, state);
+  if (!(await saveReview(CreativeProduct, row, state))) return true;
   return Boolean(workPending(state));
 }
 
@@ -276,12 +308,15 @@ export async function continueProduct(context, productId) {
 export async function drainJobs(context) {
   const { CreativeWeek, CreativeProduct } = context.entities;
   const [pending, ready, records] = await Promise.all([
-    CreativeWeek.filter({ status: "pending" }, "-week", 1),
+    CreativeWeek.filter({}, "-week", 1),
     CreativeWeek.filter({ status: "ready" }, "-week", 100),
     listRows(CreativeProduct),
   ]);
   // This is called only from the scheduled worker. Review requests call advanceProduct directly.
-  if (pending[0]) await advanceResearch(context, weekRow(pending[0]));
+  if (pending[0]) {
+    const latest = weekRow(pending[0]);
+    if (latest.request) await advanceResearch(context, latest);
+  }
   if (!ready[0]) return { status: "awaiting_research" };
   const products = rankProducts(records.map(productRow)).filter(({ state }) => {
     const plan = state.plan;

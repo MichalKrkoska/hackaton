@@ -17,7 +17,9 @@ function entity() {
   return {
     get, create, records,
     filter(query, sort, limit, skip = 0) {
-      const result = records().filter((row) => Object.entries(query).every(([key, value]) => row[key] === value));
+      const result = records().filter((row) => Object.entries(query).every(([key, value]) =>
+        value?.$gte ? row[key] >= value.$gte : row[key] === value
+      ));
       if (sort === "-week") result.sort((a, b) => b.week.localeCompare(a.week));
       return structuredClone(result.slice(skip, skip + limit));
     },
@@ -53,7 +55,7 @@ const product = (id, days) => ({
 });
 
 async function fixture() {
-  const entities = { CreativeProduct: entity(), CreativeWeek: entity() };
+  const entities = { CreativeProduct: entity(), CreativeWeek: entity(), CreativeTrend: entity() };
   const calls = [];
   const tasks = [];
   const catalog = [product("older", 160), product("newer", 1)];
@@ -181,4 +183,12 @@ test("rejection triage can retire a template without blocking the next card", as
   const triage = calls.find(({ role }) => role === "triage");
   assert.equal(triage.payload.recentVotes[0].action, "reject_creative");
   assert.equal(calls.filter(({ role }) => role === "researcher").length, 1);
+});
+
+test("research is stored in the trend library before matching", async () => {
+  const { entities, calls } = await fixture();
+  const trends = entities.CreativeTrend.records();
+  assert.deepEqual(trends.map(({ trend_key }) => trend_key), ["editorial", "detail"]);
+  const match = calls.find(({ role }) => role === "matchmaker");
+  assert.deepEqual(match.payload.templates.map(({ id }) => id), trends.map(({ trend_key }) => trend_key));
 });

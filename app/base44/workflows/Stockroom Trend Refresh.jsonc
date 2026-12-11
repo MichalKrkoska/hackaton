@@ -1,16 +1,16 @@
 {
-  "name": "Stockroom Weekly Research",
+  "name": "Stockroom Trend Refresh",
   "trigger": {
     "config": {
       "trigger_type": "scheduled",
-      "cron_expression": "0 8 * * 1",
+      "cron_expression": "15 * * * *",
       "timezone": "America/New_York"
     }
   },
   "definition": {
     "document": {
       "dsl": "1.0.0",
-      "name": "stockroom_weekly_research",
+      "name": "stockroom_trend_refresh",
       "version": "1.0",
       "namespace": "base44"
     },
@@ -21,7 +21,7 @@
           "with": {
             "function_name": "creative-jobs",
             "args": {
-              "mode": "weekly"
+              "mode": "research"
             }
           },
           "then": "end"

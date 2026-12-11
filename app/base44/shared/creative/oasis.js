@@ -5,7 +5,7 @@ export async function oasisRequest(apiKey, path, body) {
     method: body === undefined ? "GET" : "POST",
     headers: { "X-API-Key": apiKey, "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(10_000),
   });
 

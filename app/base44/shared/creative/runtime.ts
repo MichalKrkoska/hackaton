@@ -2,6 +2,7 @@ import { secrets, waitUntil } from "base44:runtime";
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.65";
 import { listShopifyCatalog, loadShopifyBrand } from "../shopify-catalog.ts";
 import { oasisClient } from "./oasis.js";
+import { fetchPublicObservations } from "./observations.js";
 import { ReviewError } from "./review.js";
 
 export async function adminContext(request: Request) {
@@ -21,8 +22,14 @@ export async function adminContext(request: Request) {
     entities: client.asServiceRole.entities,
     oasis: oasisClient((name: string) => secrets.get(name)),
     fetchCatalog: () => listShopifyCatalog(...shopifyCredentials()),
+    fetchObservations: fetchPublicObservations,
     async fetchBrand() {
       const provided = secrets.get("STOCKROOM_BRAND_PROFILE");
+      try {
+        return await loadShopifyBrand(...shopifyCredentials());
+      } catch (error) {
+        console.error("Stockroom theme:", error instanceof Error ? error.message : "Unknown error");
+      }
       if (provided) {
         const value = JSON.parse(provided);
         if (!value || Array.isArray(value) || typeof value !== "object") {
@@ -30,12 +37,7 @@ export async function adminContext(request: Request) {
         }
         return value;
       }
-      try {
-        return await loadShopifyBrand(...shopifyCredentials());
-      } catch (error) {
-        console.error("Stockroom theme:", error instanceof Error ? error.message : "Unknown error");
-        throw new ReviewError("The Shopify theme could not be read. Check read_themes or the brand profile.", 503);
-      }
+      throw new ReviewError("The Shopify theme could not be read. Check read_themes or the brand profile.", 503);
     },
     background(task: Promise<unknown>) {
       waitUntil(task.catch((error) => {

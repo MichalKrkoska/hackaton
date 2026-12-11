@@ -1,0 +1,11 @@
+{
+  "name": "CreativeTrend",
+  "type": "object",
+  "properties": {
+    "trend_key": { "type": "string" },
+    "template": { "type": "string" },
+    "last_seen": { "type": "string", "format": "date-time" }
+  },
+  "required": ["trend_key", "template", "last_seen"],
+  "rls": { "read": false, "create": false, "update": false, "delete": false }
+}
